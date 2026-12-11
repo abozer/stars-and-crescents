@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stars &amp; Crescents — endless logic puzzle</title>
+<style>
+:root{
+  --bg:#f6f1ea;--card:#fffdf9;--ink:#2b2622;--muted:#8a8178;--line:#e7ded3;
+  --cell:#fffdf9;--given:#efe7dc;--sun:#e0313f;--moon:#ffffff;--moon-edge:#9a9088;--err:#f2711c;
+  --hi:#d99a12;--hi2:#4f5bd5;
+  --btn:#fffdf9;--btn-hover:#f1eae0;--accent:#2b2622;--accent-ink:#fffdf9;--g:4px;
+  --shadow:0 1px 2px rgba(60,40,20,.06),0 8px 28px rgba(60,40,20,.08);
+}
+[data-theme="dark"]{
+  --bg:#121318;--card:#1b1d24;--ink:#ece8e1;--muted:#8b8f9c;--line:#2c2f3a;
+  --cell:#21242c;--given:#2c303b;--sun:#ff4b57;--moon:#ffffff;--moon-edge:#ffffff;--err:#ff8a3d;
+  --hi:#f2b33d;--hi2:#8f99ff;
+  --btn:#1f2129;--btn-hover:#282b35;--accent:#ece8e1;--accent-ink:#121318;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg);color:var(--ink);min-height:100vh;
+  font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
+  display:flex;flex-direction:column;align-items:center;
+  -webkit-tap-highlight-color:transparent;transition:background .25s,color .25s;
+}
+button{font:inherit;color:inherit}
+header{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;padding:18px 20px 6px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:-.02em}
+.logo #logoIcon{display:flex;gap:1px}
+.logo svg{width:24px;height:24px;display:block}
+.logo .amp{color:var(--muted);font-weight:600}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:0;background:var(--btn);box-shadow:var(--shadow);cursor:pointer;display:grid;place-items:center}
+.icon-btn:hover{background:var(--btn-hover)}
+.icon-btn svg{width:20px;height:20px}
+.hdr-right{display:flex;gap:10px}
+
+main{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:center;padding:8px 16px 32px}
+.seg{display:flex;background:var(--btn);border-radius:999px;padding:4px;box-shadow:var(--shadow);margin:8px 0 14px}
+.seg button{border:0;background:transparent;padding:8px clamp(9px,2.6vw,16px);border-radius:999px;cursor:pointer;font-weight:700;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+#sizes{margin:6px 0 8px}
+#sizes button{padding:6px 16px;font-size:13px}
+#sizes + #diff{margin-top:0}
+.status{display:flex;align-items:center;gap:14px;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}
+.blurb{font-size:13px;color:var(--muted);font-weight:600;margin:2px 0 12px;min-height:1em}
+.status .sub{font-size:13px;color:var(--muted);font-weight:600}
+
+.board-wrap{--n:6;--pad:12px;--rad:11px;--mk:20px;--mki:10px;position:relative;width:min(92vw,440px);aspect-ratio:1;background:var(--card);border-radius:22px;box-shadow:var(--shadow);user-select:none;-webkit-user-select:none}
+.board-wrap[data-size="8"]{--g:3px;--pad:10px;--rad:8px;--mk:17px;--mki:8.5px;width:min(94vw,470px)}
+.board-wrap[data-size="10"]{--g:3px;--pad:8px;--rad:6px;--mk:min(15px,4vw);--mki:min(7.5px,2vw);width:min(95vw,500px);border-radius:18px}
+#board,#marks{position:absolute;inset:var(--pad)}
+#board{display:grid;grid-template-columns:repeat(var(--n),1fr);grid-template-rows:repeat(var(--n),1fr);gap:var(--g)}
+#marks{pointer-events:none}
+.cell{border:0;padding:0;border-radius:var(--rad);background:var(--cell);box-shadow:inset 0 0 0 1.5px var(--line);display:grid;place-items:center;cursor:pointer;touch-action:manipulation;transition:background .15s,box-shadow .15s}
+.cell:hover:not(.given){background:var(--btn-hover)}
+.cell.given{background:var(--given);cursor:default}
+.cell svg{width:66%;height:66%;display:block}
+.cell[data-v="0"] svg{color:var(--sun)}
+.cell[data-v="1"] svg{color:var(--moon)}
+.cell.pop svg{animation:pop .22s ease-out}
+.cell.err{box-shadow:inset 0 0 0 2px var(--err);background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--err) 16%,transparent) 0 5px,transparent 5px 10px),var(--cell)}
+.cell.given.err{background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--err) 16%,transparent) 0 5px,transparent 5px 10px),var(--given)}
+.cell.hinted{animation:glow 1.2s ease-out}
+@keyframes pop{0%{transform:scale(.35);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes glow{0%{box-shadow:inset 0 0 0 3px var(--hi),0 0 0 6px color-mix(in srgb,var(--hi) 35%,transparent)}100%{box-shadow:inset 0 0 0 1.5px var(--line),0 0 0 0 transparent}}
+.mark{position:absolute;width:var(--mk);height:var(--mk);margin:calc(var(--mk) / -2) 0 0 calc(var(--mk) / -2);border-radius:50%;background:var(--card);color:var(--muted);box-shadow:0 0 0 1.5px var(--line);display:grid;place-items:center;transition:background .15s,color .15s}
+.mark svg{width:var(--mki);height:var(--mki)}
+.mark.err{background:var(--err);color:#fff;box-shadow:none}
+.board-wrap.won .cell{animation:wave .6s ease-in-out both}
+@keyframes wave{0%,100%{transform:scale(1)}45%{transform:scale(.86)}}
+
+.tools{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap;justify-content:center}
+.tool{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:var(--btn);box-shadow:var(--shadow);border-radius:16px;padding:10px 0 8px;width:clamp(58px,16.5vw,72px);cursor:pointer;font-size:12px;font-weight:700;color:var(--muted)}
+.tool:hover{background:var(--btn-hover)}
+.tool svg{width:20px;height:20px;color:var(--ink)}
+.tool.primary{background:var(--accent);color:var(--accent-ink)}
+.tool.primary svg{color:var(--accent-ink)}
+.tools{position:relative}
+.hint-menu{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);width:250px;background:var(--card);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:2px;z-index:5;box-shadow:var(--shadow),0 0 0 1px var(--line)}
+.hint-menu[hidden]{display:none}
+.hint-menu button{border:0;background:transparent;text-align:left;padding:10px 12px;border-radius:11px;cursor:pointer}
+.hint-menu button:hover{background:var(--btn-hover)}
+.hint-menu b{display:block;font-size:15px}
+.hint-menu span{font-size:12.5px;color:var(--muted);font-weight:600}
+.explain{width:min(94vw,470px);margin-top:14px;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:16px 18px 14px;font-size:14.5px;line-height:1.5}
+.explain[hidden]{display:none}
+.explain .tag{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--hi)}
+.explain h3{margin:2px 0 6px;font-size:17px}
+.explain p{margin:6px 0}
+.explain ol{margin:6px 0;padding-left:24px}
+.explain li{margin:3px 0}
+.explain .bad{color:var(--err);font-weight:700}
+.explain .ex-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.cell{position:relative}
+.cell.hl-target{box-shadow:inset 0 0 0 3px var(--hi);animation:pulse 1.4s ease-in-out infinite}
+.cell.hl-from{background:color-mix(in srgb,var(--hi2) 20%,var(--cell))}
+.cell.given.hl-from{background:color-mix(in srgb,var(--hi2) 26%,var(--given))}
+.cell.hl-chain{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--hi) 70%,transparent)}
+.cell.hl-bad{box-shadow:inset 0 0 0 2.5px var(--err)}
+.cell .ghost{position:absolute;inset:0;display:grid;place-items:center;opacity:.45;pointer-events:none}
+.cell .ghost svg{width:66%;height:66%}
+.cell .ghost.s0{color:var(--sun)}
+.cell .ghost.s1{color:var(--moon)}
+.cell .stepn{position:absolute;top:2px;left:2px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:var(--hi);color:#fff;font-size:10px;font-weight:800;line-height:15px;text-align:center;pointer-events:none}
+.mark.hl{background:var(--hi);color:#fff;box-shadow:none}
+@keyframes pulse{50%{box-shadow:inset 0 0 0 3px var(--hi),0 0 0 4px color-mix(in srgb,var(--hi) 30%,transparent)}}
+.stats{margin-top:16px;font-size:13px;color:var(--muted);font-weight:600;text-align:center;min-height:1em}
+
+dialog{border:0;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);padding:24px 24px 20px;width:min(92vw,400px)}
+dialog::backdrop{background:rgba(10,8,6,.45);backdrop-filter:blur(2px)}
+dialog h2{margin:0 0 12px;font-size:22px}
+dialog p,dialog li{line-height:1.5;font-size:15px}
+dialog ul{padding-left:0;list-style:none;margin:0 0 12px}
+dialog li{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}
+dialog li .ic{flex:none;width:22px;height:22px;display:grid;place-items:center;margin-top:1px}
+dialog li .ic svg{width:20px;height:20px}
+.dlg-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.btn{border:0;border-radius:999px;padding:10px 20px;font-weight:700;cursor:pointer;background:var(--btn-hover)}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.win{text-align:center}
+.win .big{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;margin:4px 0}
+.win .icons{display:flex;justify-content:center;gap:6px;margin-bottom:6px}
+.win .icons svg{width:38px;height:38px}
+.win .meta{color:var(--muted);font-weight:600;font-size:14px}
+.win .dlg-actions{justify-content:center}
+.status .sub{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.icon-btn.sm{width:34px;height:34px;box-shadow:none;background:transparent;flex:none}
+.icon-btn.sm svg{width:17px;height:17px}
+dialog.list{width:min(94vw,440px)}
+.open-row{display:flex;gap:8px;align-items:center}
+.open-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.open-grid input{width:100%}
+select,input{font:inherit;font-size:15px;color:inherit;background:var(--cell);border:0;box-shadow:inset 0 0 0 1.5px var(--line);border-radius:12px;padding:9px 12px;min-width:0}
+select{flex:1}
+input.wide{width:100%;margin-top:8px}
+input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.45}
+.note.warn{color:var(--hi)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.chips + .chips{margin-top:6px}
+.chip{border:0;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;background:var(--btn-hover);color:var(--muted);cursor:pointer}
+.chip.on{background:var(--accent);color:var(--accent-ink)}
+.summary{font-size:12.5px;color:var(--muted);font-weight:600;margin:10px 2px 2px}
+.plist{max-height:min(46vh,400px);overflow:auto;margin:4px -8px 0;padding:0 8px}
+.prow{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;cursor:pointer}
+.prow:hover{background:var(--btn-hover)}
+.prow.cur{background:var(--given)}
+.prow .t{flex:1;min-width:0}
+.prow .t b{display:block;font-size:15px}
+.prow .t span{display:block;font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:10.5px;font-weight:800}
+.st.solved{background:color-mix(in srgb,#2fb36d 22%,transparent);color:#2fb36d;font-size:14px}
+.st.prog{background:radial-gradient(circle,var(--card) 52%,transparent 54%),conic-gradient(var(--hi) var(--p),color-mix(in srgb,var(--hi) 22%,transparent) 0)}
+.prow.cur .st.prog{background:radial-gradient(circle,var(--given) 52%,transparent 54%),conic-gradient(var(--hi) var(--p),color-mix(in srgb,var(--hi) 22%,transparent) 0)}
+.st.new{box-shadow:inset 0 0 0 1.5px var(--line)}
+.empty{color:var(--muted);text-align:center;padding:24px 0;font-size:14px}
+.toast{z-index:10;position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.loading #board{opacity:.4}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span id="logoIcon"></span><span>Stars <span class="amp">&amp;</span> Crescents</span></div>
+  <div class="hdr-right">
+    <button class="icon-btn" id="listBtn" title="Your puzzles" aria-label="Your puzzles">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>
+    </button>
+    <button class="icon-btn" id="helpBtn" title="How to play" aria-label="How to play">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.9"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg>
+    </button>
+    <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div class="seg" id="sizes" aria-label="Grid size"></div>
+  <div class="seg" id="diff" aria-label="Difficulty">
+  </div>
+  <div class="status"><span id="timer">0:00</span><span class="sub" id="pnum"></span></div>
+  <div class="blurb" id="blurb"></div>
+  <div class="board-wrap" id="wrap">
+    <div id="board"></div>
+    <div id="marks"></div>
+  </div>
+  <div class="explain" id="explain" hidden aria-live="polite"></div>
+  <div class="tools">
+    <div class="hint-menu" id="hintMenu" hidden>
+      <button data-hint="short"><b>Short hint</b><span>Place one correct piece</span></button>
+      <button data-hint="long"><b>Long hint</b><span>Show the next step and explain why</span></button>
+    </div>
+    <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
+    <button class="tool" id="clearBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Restart</button>
+    <button class="tool" id="hintBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-4 11.6c.6.5 1 1.2 1 2v.4h6v-.4c0-.8.4-1.5 1-2a6.5 6.5 0 0 0-4-11.6z"/></svg>Hint</button>
+    <button class="tool" id="shareBtn" data-share-icon>Share</button>
+    <button class="tool primary" id="newBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New</button>
+  </div>
+  <div class="stats" id="stats"></div>
+</main>
+
+<dialog id="helpDlg">
+  <h2>How to play</h2>
+  <ul>
+    <li><span class="ic" data-icon="sun"></span><span>Fill every cell with a star or a crescent.</span></li>
+    <li><span class="ic" id="halfIc">3</span><span>Each row and each column holds exactly <b id="halfRule">3 stars and 3 crescents</b> (half of each).</span></li>
+    <li><span class="ic">✕3</span><span>No more than <b>2 of the same</b> symbol next to each other, across or down.</span></li>
+    <li><span class="ic"><b>=</b></span><span>Cells joined by <b>=</b> hold the same symbol.</span></li>
+    <li><span class="ic"><b>×</b></span><span>Cells joined by <b>×</b> hold opposite symbols.</span></li>
+  </ul>
+  <p style="color:var(--muted);font-size:14px;margin:0">Tap a cell to cycle empty → star → crescent. Right-click cycles backwards. Every puzzle has exactly one solution and can be solved by logic alone. Mistakes that break a rule are outlined in orange. Stuck? Hint offers a short hint (it places a piece) or a long hint (it explains the next step).</p>
+  <div class="dlg-actions"><button class="btn primary" onclick="helpDlg.close()">Let's play</button></div>
+</dialog>
+
+<dialog id="winDlg" class="win">
+  <div class="icons" id="winIcons"></div>
+  <h2 style="margin-bottom:0" id="winTitle">Solved!</h2>
+  <div class="big" id="winTime">0:00</div>
+  <div class="meta" id="winMeta"></div>
+  <div class="dlg-actions">
+    <button class="btn" id="winShare">Share</button>
+    <button class="btn primary" id="winNext">Next puzzle</button>
+  </div>
+</dialog>
+
+<dialog id="listDlg" class="list">
+  <h2>Puzzles</h2>
+  <div class="open-grid">
+    <select id="openSize" aria-label="Grid size"></select>
+    <select id="openLevel" aria-label="Level"></select>
+    <input id="openNum" type="number" min="1" inputmode="numeric" aria-label="Puzzle number">
+    <button class="btn primary" id="openGo">Open</button>
+  </div>
+  <input id="openLink" class="wide" placeholder="…or paste a link, or type 8x8 Hard #17" aria-label="Shared link or puzzle name">
+  <p class="note">Puzzle numbers are the same for everyone, so you and your friends can all play 8×8 Hard #17.</p>
+  <div class="chips" id="sizeFilter"></div>
+  <div class="chips" id="listFilter"></div>
+  <div class="summary" id="listSummary"></div>
+  <div class="plist" id="plist"></div>
+  <div class="dlg-actions"><button class="btn" onclick="listDlg.close()">Close</button></div>
+</dialog>
+
+<dialog id="shareDlg">
+  <h2 id="shareTitle">Share</h2>
+  <p id="shareText" style="margin-top:0"></p>
+  <div class="open-row">
+    <input id="shareInput" readonly aria-label="Share link" style="flex:1">
+    <button class="btn primary" id="copyBtn">Copy</button>
+  </div>
+  <p class="note">Anyone who opens the link gets exactly this puzzle. Friends with the game can also open <b id="shareName"></b> from their Puzzles list.</p>
+  <p class="note warn" id="shareLocal" hidden>This copy of the game is a file on your computer, so the link only works on this computer. Once the game is on a website, links work for everyone. Until then, share the puzzle name instead.</p>
+  <div class="dlg-actions"><button class="btn" id="nativeShare" hidden>Share…</button><button class="btn" onclick="shareDlg.close()">Done</button></div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+"use strict";
+let N, NN, HALF, EDGES, LINES, PATTERNS, FULL;   // set by useSize()
+const SUN = 0, MOON = 1, EMPTY = -1;
+const EQ = 1, X = 2;
+const $ = s => document.querySelector(s);
+let rng = Math.random;   // swapped for a seeded generator while building numbered puzzles
+const rand = n => Math.floor(rng() * n);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/* ---------- icons ---------- */
+// Star: five points, slightly rounded corners.
+const sunSVG = `<svg viewBox="0 0 40 40"><path d="M20.00 5.00L23.88 15.66L35.22 16.06L26.28 23.04L29.40 33.94L20.00 27.60L10.60 33.94L13.72 23.04L4.78 16.06L16.12 15.66Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+// Crescent: a circle with a slightly smaller circle cut from its upper right. White, with an outline so it shows on light cells.
+const moonSVG = `<svg viewBox="0 0 40 40"><path d="M33.95 23.96A14.5 14.5 0 1 1 16.04 6.05A12.90 12.90 0 1 0 33.95 23.96Z" fill="currentColor" stroke="var(--moon-edge)" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+const eqSVG = `<svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 3.3h7M1.5 6.7h7"/></svg>`;
+const xSVG = `<svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg>`;
+$("#logoIcon").innerHTML = `<span style="color:var(--sun)">${sunSVG}</span><span style="color:var(--moon)">${moonSVG}</span>`;
+document.querySelectorAll('[data-icon="sun"]').forEach(e => { e.innerHTML = sunSVG; e.style.color = "var(--sun)"; });
+$("#winIcons").innerHTML = `<span style="color:var(--sun)">${sunSVG}</span><span style="color:var(--moon)">${moonSVG}</span>`;
+
+/* ---------- geometry ----------
+   Everything below works for any even grid size. useSize(n) switches the shared
+   tables (cells, signs, rows/columns, legal row patterns) to an n×n grid. */
+const SIZES = [6, 8, 10];
+const GEO = {};
+function useSize(n) {
+  if (N === n) return;
+  if (!GEO[n]) {
+    const edges = [], lines = [], pats = [], full = (1 << n) - 1;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n - 1; c++) edges.push({ a: r * n + c, b: r * n + c + 1, dir: "h", r, c });
+    for (let r = 0; r < n - 1; r++) for (let c = 0; c < n; c++) edges.push({ a: r * n + c, b: (r + 1) * n + c, dir: "v", r, c });
+    const hIdx = (r, c) => r * (n - 1) + c, vIdx = (r, c) => n * (n - 1) + r * n + c;
+    for (let r = 0; r < n; r++) lines.push({ cells: [...Array(n)].map((_, c) => r * n + c), edges: [...Array(n - 1)].map((_, k) => hIdx(r, k)) });
+    for (let c = 0; c < n; c++) lines.push({ cells: [...Array(n)].map((_, r) => r * n + c), edges: [...Array(n - 1)].map((_, k) => vIdx(k, c)) });
+    // A legal row/column: half ones, and never three equal in a row. Bit k = cell k (1 = moon).
+    for (let m = 0; m <= full; m++) {
+      let ones = 0; for (let k = 0; k < n; k++) ones += (m >> k) & 1;
+      const z = ~m & full;
+      if (ones === n / 2 && !(m & (m >> 1) & (m >> 2)) && !(z & (z >> 1) & (z >> 2))) pats.push(m);
+    }
+    GEO[n] = { edges, lines, pats, full };
+  }
+  ({ edges: EDGES, lines: LINES, pats: PATTERNS, full: FULL } = GEO[n]);
+  N = n; NN = n * n; HALF = n / 2;
+}
+useSize(6);
+
+/* ---------- solver ----------
+   Techniques are ranked in tiers. A level says which tiers a puzzle may need.
+   Tier 1 (basic): no-three, line counts, = / × propagation.
+   Tier 2 (line):  whole-row/column reasoning over every legal arrangement.
+   Tier 3 (what-if): assume a value in one cell, follow tiers 1–2; if that breaks
+                     a rule, the cell must hold the other value. */
+const TIER_BASIC = 1, TIER_LINE = 2, TIER_TRIAL = 3;
+function stepBasic(g, edg) {
+  const d = new Map();
+  const put = (i, v) => {
+    if (g[i] !== EMPTY) return;
+    if (d.has(i) && d.get(i) !== v) d.conflict = true;
+    d.set(i, v);
+  };
+  for (const { cells: cs } of LINES) {
+    for (let k = 0; k < N - 2; k++) {
+      const a = g[cs[k]], b = g[cs[k + 1]], c = g[cs[k + 2]];
+      if (a !== EMPTY && a === b) put(cs[k + 2], 1 - a);
+      if (b !== EMPTY && b === c) put(cs[k], 1 - b);
+      if (a !== EMPTY && a === c) put(cs[k + 1], 1 - a);
+    }
+    let n0 = 0, n1 = 0;
+    for (const i of cs) { if (g[i] === 0) n0++; else if (g[i] === 1) n1++; }
+    if (n0 === HALF) cs.forEach(i => put(i, 1));
+    if (n1 === HALF) cs.forEach(i => put(i, 0));
+  }
+  for (let e = 0; e < EDGES.length; e++) {
+    const t = edg[e]; if (!t) continue;
+    const { a, b } = EDGES[e];
+    if (g[a] !== EMPTY) put(b, t === EQ ? g[a] : 1 - g[a]);
+    if (g[b] !== EMPTY) put(a, t === EQ ? g[b] : 1 - g[b]);
+  }
+  return d;
+}
+// Whole-line reasoning: what must hold in every legal arrangement of a row/column
+// that fits its filled cells and its = / × signs. Uses bitmasks, so it's fast on big grids.
+// (Every rule lives inside a row or column, so this also covers all tier-1 rules.)
+function stepLine(g, edg) {
+  const d = new Map();
+  for (const { cells: cs, edges: es } of LINES) {
+    let km = 0, kv = 0, eqm = 0, xm = 0;
+    for (let k = 0; k < N; k++) { const v = g[cs[k]]; if (v !== EMPTY) { km |= 1 << k; if (v) kv |= 1 << k; } }
+    for (let k = 0; k < N - 1; k++) { const t = edg[es[k]]; if (t === EQ) eqm |= 1 << k; else if (t === X) xm |= 1 << k; }
+    let and = FULL, or = 0, n = 0;
+    for (const p of PATTERNS) {
+      if ((p & km) !== kv) continue;
+      const df = p ^ (p >> 1);                 // bit k set when cells k and k+1 differ
+      if ((df & eqm) || (~df & xm)) continue;
+      and &= p; or |= p; n++;
+    }
+    if (!n) { d.conflict = true; return d; }
+    for (let k = 0; k < N; k++) {
+      if ((km >> k) & 1) continue;
+      const v = (and >> k) & 1 ? 1 : ((or >> k) & 1) ? EMPTY : 0;
+      if (v === EMPTY) continue;
+      const i = cs[k];
+      if (d.has(i) && d.get(i) !== v) { d.conflict = true; return d; }
+      d.set(i, v);
+    }
+  }
+  return d;
+}
+// Apply deductions up to the given tier until stuck. Mutates g.
+// Returns false if the grid breaks a rule along the way.
+function propagate(g, edg, tier) {
+  if (tier >= TIER_LINE) {
+    for (;;) {
+      const d = stepLine(g, edg);
+      if (d.conflict) return false;
+      if (!d.size) return true;
+      for (const [i, v] of d) g[i] = v;
+    }
+  }
+  for (;;) {
+    const d = stepBasic(g, edg);
+    if (d.conflict) return false;
+    if (!d.size) break;
+    for (const [i, v] of d) g[i] = v;
+  }
+  return errors(g, edg).cells.size === 0;
+}
+// Tier 3: find a cell where one value leads to a contradiction.
+function stepTrial(g, edg) {
+  const d = new Map();
+  for (let i = 0; i < NN; i++) {
+    if (g[i] !== EMPTY) continue;
+    for (const v of [0, 1]) {
+      const t = g.slice(); t[i] = v;
+      if (!propagate(t, edg, TIER_LINE)) { d.set(i, 1 - v); break; }
+    }
+    if (d.size) break; // one at a time, like a person would
+  }
+  return d;
+}
+function solve(giv, edg, tier) {
+  const g = giv.slice();
+  for (;;) {
+    if (!propagate(g, edg, Math.min(tier, TIER_LINE))) return null;
+    if (!g.includes(EMPTY)) return g;
+    if (tier < TIER_TRIAL) return null;
+    const d = stepTrial(g, edg);
+    if (!d.size) return null;
+    for (const [i, v] of d) g[i] = v;
+  }
+}
+
+/* ---------- generator ---------- */
+function genSolution() {
+  for (;;) {
+    const g = new Array(NN).fill(EMPTY);
+    let nodes = 0;
+    const ok = (i, v) => {
+      const r = (i / N) | 0, c = i % N;
+      if (c >= 2 && g[i - 1] === v && g[i - 2] === v) return false;
+      if (r >= 2 && g[i - N] === v && g[i - 2 * N] === v) return false;
+      let rc = 0, cc = 0;
+      for (let k = 0; k < c; k++) if (g[r * N + k] === v) rc++;
+      for (let k = 0; k < r; k++) if (g[k * N + c] === v) cc++;
+      return rc < HALF && cc < HALF;
+    };
+    const bt = i => {
+      if (i === NN) return true;
+      if (++nodes > 200000) return false;     // unlucky search: start over
+      for (const v of shuffle([0, 1])) if (ok(i, v)) { g[i] = v; if (bt(i + 1)) return true; }
+      g[i] = EMPTY; return false;
+    };
+    if (bt(0)) return g;
+  }
+}
+
+/* Difficulty levels.
+   tier:        the hardest technique the puzzle may need (see solver tiers above)
+   needs:       the puzzle must NOT be solvable without that tier
+   extraGivens / extraSigns: clues added back after trimming to the minimum,
+                as a fraction of the cell count, so they scale with grid size. */
+const LEVELS = {
+  beginner: { label: "Beginner", tier: TIER_BASIC, needs: false, extraGivens: 0.17, extraSigns: 0.08,
+              blurb: "Lots of clues, simple steps" },
+  easy:     { label: "Easy",     tier: TIER_BASIC, needs: false, extraGivens: 0.08, extraSigns: 0.03,
+              blurb: "Simple steps, a few extra clues" },
+  medium:   { label: "Medium",   tier: TIER_BASIC, needs: false, extraGivens: 0, extraSigns: 0,
+              blurb: "Simple steps, bare minimum of clues" },
+  hard:     { label: "Hard",     tier: TIER_LINE,  needs: true,  extraGivens: 0, extraSigns: 0,
+              blurb: "Think about whole rows and columns" },
+  expert:   { label: "Expert",   tier: TIER_TRIAL, needs: true,  extraGivens: 0, extraSigns: 0,
+              blurb: "Needs “what if” reasoning" },
+};
+const LEVEL_KEYS = Object.keys(LEVELS);
+
+function generate(diff) {
+  const L = LEVELS[diff] || LEVELS.easy;
+  const maxAttempts = 80;
+  let fallback = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const sol = genSolution();
+    const giv = sol.slice();
+    const edg = EDGES.map(e => sol[e.a] === sol[e.b] ? EQ : X);
+    const clues = shuffle([...Array(NN).keys()].map(i => ["c", i]).concat([...Array(EDGES.length).keys()].map(i => ["e", i])));
+    const removed = [];
+    for (const [t, i] of clues) {
+      const arr = t === "c" ? giv : edg, bak = arr[i];
+      arr[i] = t === "c" ? EMPTY : 0;
+      if (solve(giv, edg, L.tier)) removed.push([t, i]); else arr[i] = bak;
+    }
+    const nGiv = giv.filter(v => v !== EMPTY).length;
+    const rc = shuffle(removed.filter(x => x[0] === "c")).slice(0, Math.round(L.extraGivens * NN));
+    rc.forEach(([, i]) => giv[i] = sol[i]);
+    const re = shuffle(removed.filter(x => x[0] === "e")).slice(0, Math.round(L.extraSigns * NN));
+    re.forEach(([, i]) => edg[i] = sol[EDGES[i].a] === sol[EDGES[i].b] ? EQ : X);
+
+    const balanced = nGiv >= 2 && nGiv <= NN * 0.3;
+    const needsTier = !L.needs || !solve(giv, edg, L.tier - 1);
+    if (needsTier) fallback = { giv, edg, sol };
+    if (balanced && needsTier) return { giv, edg, sol };
+  }
+  return fallback || generate("medium");
+}
+
+/* ---------- numbered puzzles ----------
+   "8×8 Hard #17" is generated from a seed made of its size, level and number, so everyone
+   running this same file gets the same puzzle for the same number.
+   If the generator ever changes, bump GEN_VERSION so numbers don't silently change
+   meaning. Share links also carry the puzzle itself, so they keep working anyway. */
+const GEN_VERSION = 1;
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function puzzleFor(size, level, num) {
+  useSize(size);
+  const prev = rng;
+  rng = mulberry32(hashStr(`solluna/${GEN_VERSION}/${N}/${level}/${num}`));
+  try { return generate(level); } finally { rng = prev; }
+}
+
+/* ---------- puzzle codes ----------
+   A code is the grid size plus every given and sign, 3 cells/signs per character
+   (33 characters for 6×6, 61 for 10×10). Decoding re-solves it, so a code is all a friend needs.
+   decode() switches to the code's grid size. */
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function encode(giv, edg) {
+  const t = giv.map(v => v + 1).concat(edg);
+  while (t.length % 3) t.push(0);
+  let s = B64[N];
+  for (let i = 0; i < t.length; i += 3) s += B64[t[i] + 3 * t[i + 1] + 9 * t[i + 2]];
+  return s;
+}
+function decode(code) {
+  if (!code || !SIZES.includes(B64.indexOf(code[0]))) return null;
+  useSize(B64.indexOf(code[0]));
+  const t = [];
+  for (const ch of code.slice(1)) {
+    const v = B64.indexOf(ch);
+    if (v < 0 || v > 26) return null;
+    t.push(v % 3, ((v / 3) | 0) % 3, (v / 9) | 0);
+  }
+  if (t.length < NN + EDGES.length) return null;
+  const giv = t.slice(0, NN).map(v => v - 1), edg = t.slice(NN, NN + EDGES.length);
+  const sol = solve(giv, edg, TIER_TRIAL);
+  return sol ? { giv, edg, sol } : null;
+}
+
+/* ---------- saved puzzles ----------
+   records[id] keeps every puzzle you have opened: its code, your progress and times. */
+const STORE = "solluna-v2";
+let records = {};
+try { records = JSON.parse(localStorage.getItem(STORE + "-records")) || {}; } catch {}
+// Saves from before grid sizes existed were all 6×6: give them a size.
+for (const [id, r] of Object.entries(records)) {
+  if (r.size) continue;
+  delete records[id];
+  r.size = 6; r.id = `6-${r.level}-${r.num}`; records[r.id] = r;
+}
+let S = null;            // open puzzle: {id, size, level, num, giv, edg, sol, grid, elapsed, won, hints}
+let undoStack = [];
+const cellEls = [], markEls = new Map();
+let shown = [];
+const gridToStr = g => g.map(v => v === EMPTY ? "." : v).join("");
+const strToGrid = s => [...s].map(c => c === "." ? EMPTY : +c);
+const idOf = (size, level, num) => `${size}-${level}-${num}`;
+const sizeName = n => `${n}×${n}`;
+const labelOf = (size, level, num) => `${sizeName(size)} ${LEVELS[level].label} #${num}`;
+const kindOf = (size, level) => `${sizeName(size)} ${LEVELS[level].label}`;
+
+function persist() {
+  try {
+    localStorage.setItem(STORE + "-records", JSON.stringify(records));
+    localStorage.setItem(STORE + "-current", S ? S.id : "");
+  } catch {}
+}
+function save() {
+  if (!S) return;
+  Object.assign(records[S.id], { grid: gridToStr(S.grid), elapsed: S.elapsed, won: S.won, hints: S.hints, updatedAt: Date.now() });
+  persist();
+}
+function nextNumber(size, level) { let n = 1; while (records[idOf(size, level, n)]) n++; return n; }
+
+function openPuzzle(size, level, num, code) {
+  num = Math.floor(+num); size = +size;
+  if (!LEVELS[level] || !(num >= 1)) return false;
+  let p = null;
+  if (code) { p = decode(code); if (!p) return false; size = N; }   // a code carries its own size
+  if (!SIZES.includes(size)) return false;
+  const id = idOf(size, level, num);
+  let rec = records[id];
+  if (p && rec && rec.code !== code) rec = null;   // a different puzzle under the same name: start it fresh
+  if (!p && rec) p = decode(rec.code);
+  if (!p) p = puzzleFor(size, level, num);
+  useSize(size);
+  if (!rec) {
+    const now = Date.now();
+    rec = records[id] = { id, size, level, num, code: encode(p.giv, p.edg), grid: null, elapsed: 0, won: false, hints: 0,
+                          best: null, first: null, solvedAt: null, openedAt: now, updatedAt: now };
+  }
+  S = { id, size, level, num, giv: p.giv, edg: p.edg, sol: p.sol,
+        grid: rec.grid ? strToGrid(rec.grid) : p.giv.slice(), elapsed: rec.elapsed, won: rec.won, hints: rec.hints };
+  undoStack = [];
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  buildBoard(); render();
+  if (S.won) wrap.classList.add("won");
+  save();
+  try { window.history.replaceState(null, "", "#" + hashFor(rec)); } catch {}
+  return true;
+}
+const hashFor = rec => `${rec.size}-${rec.level}-${rec.num}.${rec.code}`;
+const shareURL = rec => location.href.split("#")[0] + "#" + hashFor(rec);
+// Reads links (…#8-hard-17.CODE), old links (…#hard-17.CODE) and names ("8x8 Hard #17", "Hard 17").
+const LINK_RE = new RegExp(`(?:\\b(\\d{1,2})(?:\\s*[x×]\\s*\\d{1,2})?[\\s-]*)?\\b(${LEVEL_KEYS.join("|")})[\\s#-]*(\\d+)(?:\\.([A-Za-z0-9_-]+))?`, "i");
+function openFromText(txt, defaultSize) {
+  txt = decodeURIComponent(txt || "");
+  if (/:\/\/|^#/.test(txt)) txt = txt.slice(txt.indexOf("#") + 1);   // a link: look only after the #
+  const m = LINK_RE.exec(txt);
+  return !!m && openPuzzle(m[1] || defaultSize || 6, m[2].toLowerCase(), m[3], m[4]);
+}
+function newGame(size, level) { size = size || S.size; level = level || S.level; openPuzzle(size, level, nextNumber(size, level)); }
+function switchTo(size, level) {
+  // Resume your latest unfinished puzzle of that size and level, or start the next new one.
+  const open = Object.values(records).filter(r => r.size === size && r.level === level && !r.won && (r.elapsed > 0 || r.hints > 0))
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  open ? openPuzzle(size, level, open.num) : newGame(size, level);
+}
+
+/* ---------- rendering ---------- */
+const board = $("#board"), marks = $("#marks"), wrap = $("#wrap");
+function buildCells() {
+  board.innerHTML = ""; cellEls.length = 0;
+  for (let i = 0; i < NN; i++) {
+    const b = document.createElement("button");
+    b.className = "cell"; b.dataset.i = i;
+    b.setAttribute("aria-label", `Row ${((i / N) | 0) + 1}, column ${(i % N) + 1}`);
+    b.addEventListener("click", () => play(i, 1));
+    b.addEventListener("contextmenu", e => { e.preventDefault(); play(i, -1); });
+    board.appendChild(b); cellEls.push(b);
+  }
+}
+// Where cell k's edge/centre sits, as a CSS length (k may be fractional).
+const pos = k => `calc(${k} * (100% - ${N - 1} * var(--g)) / ${N} + ${Math.floor(k)} * var(--g))`;
+function buildBoard() {
+  if (cellEls.length) clearExplain();
+  useSize(S.size);
+  if (cellEls.length !== NN) buildCells();
+  wrap.dataset.size = N; wrap.style.setProperty("--n", N);
+  marks.innerHTML = ""; markEls.clear(); shown = new Array(NN).fill(null);
+  wrap.classList.remove("won");
+  S.edg.forEach((t, e) => {
+    if (!t) return;
+    const E = EDGES[e], m = document.createElement("div");
+    m.className = "mark";
+    m.innerHTML = t === EQ ? eqSVG : xSVG;
+    if (E.dir === "h") { m.style.left = `calc(${pos(E.c + 1)} - var(--g) / 2)`; m.style.top = pos(E.r + .5); }
+    else { m.style.left = pos(E.c + .5); m.style.top = `calc(${pos(E.r + 1)} - var(--g) / 2)`; }
+    marks.appendChild(m); markEls.set(e, m);
+  });
+  document.querySelectorAll("#diff button").forEach(b => b.classList.toggle("on", b.dataset.d === S.level));
+  document.querySelectorAll("#sizes button").forEach(b => b.classList.toggle("on", +b.dataset.n === S.size));
+  $("#pnum").textContent = labelOf(S.size, S.level, S.num);
+  $("#halfRule").textContent = `${HALF} stars and ${HALF} crescents`;
+  $("#halfIc").textContent = HALF;
+  $("#blurb").textContent = LEVELS[S.level].blurb;
+}
+function errors(g, edg) {
+  const cells = new Set(), edges = new Set();
+  for (const { cells: cs } of LINES) {
+    for (let k = 0; k < N - 2; k++) {
+      const a = g[cs[k]];
+      if (a !== EMPTY && a === g[cs[k + 1]] && a === g[cs[k + 2]]) [cs[k], cs[k + 1], cs[k + 2]].forEach(i => cells.add(i));
+    }
+    for (const v of [0, 1]) {
+      const on = cs.filter(i => g[i] === v);
+      if (on.length > HALF) on.forEach(i => cells.add(i));
+    }
+  }
+  edg.forEach((t, e) => {
+    if (!t) return;
+    const { a, b } = EDGES[e];
+    if (g[a] === EMPTY || g[b] === EMPTY) return;
+    if ((t === EQ) !== (g[a] === g[b])) { cells.add(a); cells.add(b); edges.add(e); }
+  });
+  return { cells, edges };
+}
+function render() {
+  const err = errors(S.grid, S.edg);
+  cellEls.forEach((el, i) => {
+    const v = S.grid[i];
+    el.classList.toggle("given", S.giv[i] !== EMPTY);
+    el.classList.toggle("err", err.cells.has(i));
+    if (shown[i] !== v) {
+      el.dataset.v = v;
+      el.innerHTML = v === SUN ? sunSVG : v === MOON ? moonSVG : "";
+      el.classList.remove("pop"); void el.offsetWidth;
+      if (v !== EMPTY && shown[i] !== null) el.classList.add("pop");
+      shown[i] = v;
+    }
+  });
+  markEls.forEach((m, e) => m.classList.toggle("err", err.edges.has(e)));
+  updateTimer(); updateStats();
+  return err;
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+function updateTimer() { $("#timer").textContent = fmt(S.elapsed); }
+function levelStats(size, level) {
+  const rs = Object.values(records).filter(r => r.size === size && r.level === level && r.first != null);
+  if (!rs.length) return null;
+  return { solved: rs.length, best: Math.min(...rs.map(r => r.best)), avg: Math.round(rs.reduce((s, r) => s + r.first, 0) / rs.length) };
+}
+function updateStats() {
+  const st = levelStats(S.size, S.level), name = kindOf(S.size, S.level);
+  $("#stats").textContent = st
+    ? `${name}: ${st.solved} solved · best ${fmt(st.best)} · avg ${fmt(st.avg)}`
+    : `${name}: no puzzles solved yet`;
+}
+let toastT;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg;
+  (document.querySelector("dialog[open]") || document.body).appendChild(t);   // stay above open dialogs
+  t.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+/* ---------- play ---------- */
+function setCell(i, v) { undoStack.push({ i, prev: S.grid[i] }); S.grid[i] = v; }
+function play(i, dir) {
+  if (S.won || S.giv[i] !== EMPTY) return;
+  if (explained) clearExplain();
+  const order = [EMPTY, SUN, MOON];
+  const next = order[(order.indexOf(S.grid[i]) + (dir > 0 ? 1 : 2)) % 3];
+  setCell(i, next); after();
+}
+function after() {
+  const err = render(); save();
+  if (!S.grid.includes(EMPTY) && err.cells.size === 0) win();
+}
+function win() {
+  const r = records[S.id];
+  const prev = levelStats(S.size, S.level);
+  const firstSolve = r.first == null;
+  S.won = true;
+  if (firstSolve) { r.first = S.elapsed; r.solvedAt = Date.now(); }
+  const prevPuzzleBest = r.best;
+  r.best = r.best == null ? S.elapsed : Math.min(r.best, S.elapsed);
+  save(); updateStats();
+  wrap.classList.add("won");
+  cellEls.forEach((el, i) => el.style.animationDelay = `${((i / N | 0) + i % N) * 45}ms`);
+  $("#winTitle").textContent = `${labelOf(S.size, S.level, S.num)} solved!`;
+  $("#winTime").textContent = fmt(S.elapsed);
+  const parts = [];
+  if (!prev || S.elapsed < prev.best) parts.push(`New ${kindOf(S.size, S.level)} record!`);
+  else if (!firstSolve) parts.push(S.elapsed < prevPuzzleBest ? "Beat your earlier time" : `Your best here: ${fmt(r.best)}`);
+  else parts.push(`${kindOf(S.size, S.level)} best: ${fmt(prev.best)}`);
+  if (S.hints) parts.push(`${S.hints} hint${S.hints > 1 ? "s" : ""}`);
+  $("#winMeta").textContent = parts.join(" · ");
+  setTimeout(() => winDlg.showModal(), 750);
+}
+function undo() {
+  if (S.won) return;
+  if (explained) clearExplain();
+  const h = undoStack.pop();
+  if (!h) return toast("Nothing to undo");
+  S.grid[h.i] = h.prev; render(); save();
+}
+function restart() {
+  if (explained) clearExplain();
+  if (S.won) { S.won = false; S.elapsed = 0; S.hints = 0; wrap.classList.remove("won"); toast("Replaying — your best time is kept"); }
+  undoStack = []; S.grid = S.giv.slice(); render(); save();
+}
+function shortHint() {
+  if (S.won) return;
+  const wrong = [...Array(NN).keys()].filter(i => S.grid[i] !== EMPTY && S.grid[i] !== S.sol[i]);
+  if (wrong.length) {
+    const i = wrong[rand(wrong.length)];
+    setCell(i, EMPTY); S.hints++;
+    flash(i); toast("That piece was wrong, so I removed it");
+    return after();
+  }
+  let d = stepBasic(S.grid, S.edg);
+  if (!d.size) d = stepLine(S.grid, S.edg);
+  if (!d.size) d = stepTrial(S.grid, S.edg);
+  let opts = [...d.entries()];
+  if (!opts.length) opts = [...Array(NN).keys()].filter(i => S.grid[i] === EMPTY).map(i => [i, S.sol[i]]);
+  if (!opts.length) return;
+  const [i, v] = opts[rand(opts.length)];
+  setCell(i, v); S.hints++; flash(i); after();
+}
+function flash(i) { const el = cellEls[i]; el.classList.remove("hinted"); void el.offsetWidth; el.classList.add("hinted"); }
+
+/* ---------- long hints: find the next step and explain it ----------
+   Each deduction carries its reason: {i, v, rule, from: cells it relies on, edges, line}.
+   For harder steps we explain by contradiction: "suppose this cell were the other symbol…",
+   follow the rules while remembering why each cell got filled, and keep only the steps
+   that actually lead to the broken rule. */
+const symName = (v, plural) => (v === SUN ? "star" : "crescent") + (plural ? "s" : "");
+const lineName = li => li < N ? `row ${li + 1}` : `column ${li - N + 1}`;
+const cellName = i => `row ${((i / N) | 0) + 1}, col ${(i % N) + 1}`;
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const RULE_TAG = { pair: "No three in a row", gap: "No three in a row", count: "Half stars, half crescents",
+                   eq: "= sign", x: "× sign", line: "Whole-row thinking", trial: "What if…" };
+
+function basicReasons(g, edg, onlyLine = -1) {
+  const out = [];
+  LINES.forEach((L, li) => {
+    if (onlyLine >= 0 && li !== onlyLine) return;
+    const cs = L.cells;
+    for (let k = 0; k < N - 2; k++) {
+      const x = cs[k], y = cs[k + 1], z = cs[k + 2], a = g[x], b = g[y], c = g[z];
+      if (a !== EMPTY && a === b && c === EMPTY) out.push({ i: z, v: 1 - a, rule: "pair", from: [x, y], line: li });
+      if (b !== EMPTY && b === c && a === EMPTY) out.push({ i: x, v: 1 - b, rule: "pair", from: [y, z], line: li });
+      if (a !== EMPTY && a === c && b === EMPTY) out.push({ i: y, v: 1 - a, rule: "gap", from: [x, z], line: li });
+    }
+    for (const v of [0, 1]) {
+      const have = cs.filter(i => g[i] === v);
+      if (have.length === HALF) cs.forEach(i => { if (g[i] === EMPTY) out.push({ i, v: 1 - v, rule: "count", from: have, line: li }); });
+    }
+    L.edges.forEach((e, k) => {
+      const t = edg[e]; if (!t) return;
+      const a = cs[k], b = cs[k + 1], rule = t === EQ ? "eq" : "x";
+      if (g[a] !== EMPTY && g[b] === EMPTY) out.push({ i: b, v: t === EQ ? g[a] : 1 - g[a], rule, from: [a], edges: [e], line: li });
+      if (g[b] !== EMPTY && g[a] === EMPTY) out.push({ i: a, v: t === EQ ? g[b] : 1 - g[b], rule, from: [b], edges: [e], line: li });
+    });
+  });
+  return out;
+}
+// Every legal way to finish one row/column, summarised as bitmasks.
+function lineInfo(g, edg, li) {
+  const { cells: cs, edges: es } = LINES[li];
+  let km = 0, kv = 0, eqm = 0, xm = 0;
+  for (let k = 0; k < N; k++) { const v = g[cs[k]]; if (v !== EMPTY) { km |= 1 << k; if (v) kv |= 1 << k; } }
+  for (let k = 0; k < N - 1; k++) { const t = edg[es[k]]; if (t === EQ) eqm |= 1 << k; else if (t === X) xm |= 1 << k; }
+  let and = FULL, or = 0, n = 0;
+  for (const p of PATTERNS) {
+    if ((p & km) !== kv) continue;
+    const df = p ^ (p >> 1);
+    if ((df & eqm) || (~df & xm)) continue;
+    and &= p; or |= p; n++;
+  }
+  return { n, and, or, km, cs, es: es.filter(e => edg[e]) };
+}
+function lineReasons(g, edg) {
+  const out = [];
+  for (let li = 0; li < LINES.length; li++) {
+    const r = lineInfo(g, edg, li);
+    if (!r.n) continue;
+    const known = r.cs.filter(i => g[i] !== EMPTY);
+    r.cs.forEach((i, k) => {
+      if ((r.km >> k) & 1) return;
+      const v = (r.and >> k) & 1 ? 1 : ((r.or >> k) & 1) ? EMPTY : 0;
+      if (v !== EMPTY) out.push({ i, v, rule: "line", from: known, edges: r.es, line: li });
+    });
+  }
+  return out;
+}
+// The first rule the grid breaks, described so it can be explained.
+function findBreak(g, edg, onlyLine = -1) {
+  for (let li = 0; li < LINES.length; li++) {
+    if (onlyLine >= 0 && li !== onlyLine) continue;
+    const cs = LINES[li].cells;
+    for (let k = 0; k < N - 2; k++) {
+      const a = g[cs[k]];
+      if (a !== EMPTY && a === g[cs[k + 1]] && a === g[cs[k + 2]]) return { kind: "three", line: li, v: a, cells: [cs[k], cs[k + 1], cs[k + 2]] };
+    }
+    for (const v of [0, 1]) {
+      const have = cs.filter(i => g[i] === v);
+      if (have.length > HALF) return { kind: "many", line: li, v, cells: have };
+    }
+    const es = LINES[li].edges;
+    for (let k = 0; k < N - 1; k++) {
+      const t = edg[es[k]], a = cs[k], b = cs[k + 1];
+      if (t && g[a] !== EMPTY && g[b] !== EMPTY && (t === EQ) !== (g[a] === g[b])) return { kind: "sign", t, cells: [a, b], edges: [es[k]] };
+    }
+  }
+  return null;
+}
+function findStuck(g, edg) {
+  for (let li = 0; li < LINES.length; li++) {
+    const r = lineInfo(g, edg, li);
+    if (!r.n) return { kind: "stuck", line: li, cells: r.cs.filter(i => g[i] !== EMPTY), edges: r.es };
+  }
+  return null;
+}
+// Suppose `cell` holds `assumed`; follow the rules until something breaks.
+// onlyLine >= 0 keeps to simple rules inside that one row/column.
+function refute(g0, edg, cell, assumed, onlyLine = -1) {
+  const g = g0.slice(); g[cell] = assumed;
+  const why = new Map([[cell, { rule: "assume", from: [], order: 0 }]]);
+  let order = 1;
+  const done = bad => {
+    const need = new Set(), stack = [...bad.cells];
+    while (stack.length) {
+      const c = stack.pop();
+      if (need.has(c) || !why.has(c)) continue;
+      need.add(c); stack.push(...why.get(c).from);
+    }
+    if (!need.has(cell)) return null;   // the break doesn't come from the assumption
+    const steps = [...need].filter(c => c !== cell).map(c => ({ i: c, v: g[c], ...why.get(c) })).sort((a, b) => a.order - b.order);
+    return { cell, assumed, steps, bad, g };
+  };
+  for (let round = 0; round < NN * 2; round++) {
+    const bad = findBreak(g, edg, onlyLine);
+    if (bad) return done(bad);
+    let ds = basicReasons(g, edg, onlyLine);
+    if (!ds.length && onlyLine < 0) {
+      const stuck = findStuck(g, edg);
+      if (stuck) return done(stuck);
+      ds = lineReasons(g, edg);
+    }
+    if (!ds.length) return null;
+    const pick = new Map();
+    for (const d of ds) {
+      const p = pick.get(d.i);
+      if (p && p.v !== d.v) return done({ kind: "both", i: d.i, a: p, b: d, cells: [...p.from, ...d.from] });
+      if (!p) pick.set(d.i, d);
+    }
+    for (const d of pick.values()) { g[d.i] = d.v; why.set(d.i, { ...d, order: order++ }); }
+  }
+  return null;
+}
+const chainCost = r => r.steps.length + (r.bad.kind === "stuck" ? 4 : 0);
+
+/* ----- wording ----- */
+function directText(d) {
+  const L = lineName(d.line), s = symName(d.v), o = symName(1 - d.v);
+  switch (d.rule) {
+    case "pair":  return `In ${L}, the two cells next to it are both ${o}s. Another ${o} here would make three in a row, which isn't allowed. So this cell must be a <b>${s}</b>.`;
+    case "gap":   return `In ${L}, this cell sits between two ${o}s. A ${o} here would make three in a row, which isn't allowed. So this cell must be a <b>${s}</b>.`;
+    case "count": return `${cap(L)} already has ${HALF} ${o}s. That's the most it can hold, because each row and column is half stars and half crescents. So every empty cell left in ${L} must be a <b>${s}</b>.`;
+    case "eq":    return `This cell is joined to a ${s} by an <b>=</b> sign, and = means both cells hold the same symbol. So this cell must be a <b>${s}</b> too.`;
+    case "x":     return `This cell is joined to a ${o} by a <b>×</b> sign, and × means the two cells are opposite. So this cell must be a <b>${s}</b>.`;
+  }
+}
+function stepText(d) {
+  const L = lineName(d.line), o = symName(1 - d.v);
+  return {
+    pair: `two ${o}s next to it in ${L}`,
+    gap: `it sits between two ${o}s in ${L}`,
+    count: `${L} already has ${HALF} ${o}s`,
+    eq: `= sign with ${cellName(d.from[0])}`,
+    x: `× sign with ${cellName(d.from[0])}`,
+    line: `the only way left to finish ${L}`,
+  }[d.rule];
+}
+// now = true describes the board as it is; otherwise what a guess would lead to.
+function breakText(b, g, now = false) {
+  if (now) switch (b.kind) {
+    case "three": return `${cap(lineName(b.line))} has three ${symName(b.v, true)} in a row.`;
+    case "many":  return `${cap(lineName(b.line))} has ${b.cells.length} ${symName(b.v, true)}, but it can only hold ${HALF}.`;
+    case "sign":  return `The ${b.t === EQ ? "=" : "×"} sign between ${cellName(b.cells[0])} and ${cellName(b.cells[1])} is broken: those cells must be ${b.t === EQ ? "the same" : "opposite"}.`;
+  }
+  switch (b.kind) {
+    case "three": return `${cap(lineName(b.line))} would have three ${symName(b.v, true)} in a row.`;
+    case "many":  return `${cap(lineName(b.line))} would have ${b.cells.length} ${symName(b.v, true)}, but it can only hold ${HALF}.`;
+    case "sign":  return `The ${b.t === EQ ? "=" : "×"} sign between ${cellName(b.cells[0])} and ${cellName(b.cells[1])} would be broken.`;
+    case "both":  return `${cap(cellName(b.i))} would have to be a star (${stepText(b.a.v === SUN ? b.a : b.b)}) and a crescent (${stepText(b.a.v === MOON ? b.a : b.b)}) at the same time.`;
+    case "stuck": return `${cap(lineName(b.line))} could no longer be finished: no mix of ${HALF} stars and ${HALF} crescents fits its cells and signs without three in a row.`;
+  }
+}
+function chainHTML(r, intro) {
+  const s = symName(1 - r.assumed), o = symName(r.assumed);
+  const steps = r.steps.map(st => `<li>${cap(cellName(st.i))} must be a ${symName(st.v)}: ${stepText(st)}.</li>`).join("");
+  return `<p>${intro} Suppose this cell (marked <b>?</b>) were a <b>${o}</b>. Then:</p>` +
+    (steps ? `<ol>${steps}</ol>` : "") +
+    `<p class="bad">${breakText(r.bad, r.g)}</p><p>That breaks a rule, so the guess was wrong: this cell must be a <b>${s}</b>.</p>`;
+}
+
+/* ----- choosing what to explain ----- */
+function explainNext() {
+  const g = S.grid, edg = S.edg;
+  const broken = findBreak(g, edg);
+  if (broken) return { kind: "error", title: "Something's broken", tag: "Mistake",
+    html: `<p class="bad">${breakText(broken, g, true)}</p><p>Fix the outlined cells first.</p>`,
+    bad: broken.cells, edges: broken.edges || [] };
+  const wrong = [...Array(NN).keys()].filter(i => g[i] !== EMPTY && S.giv[i] === EMPTY && g[i] !== S.sol[i]);
+  if (wrong.length) {
+    const i = wrong[0];
+    return { kind: "wrong", i, title: "This piece is wrong", tag: "Mistake",
+      html: `<p>The ${symName(g[i])} at ${cellName(i)} doesn't break a rule yet, but it can't be part of the solution. Keeping it will lead to a dead end later.</p>`,
+      bad: [i] };
+  }
+  // 1. A step you can see directly.
+  const ds = basicReasons(g, edg);
+  if (ds.length) {
+    const order = ["pair", "gap", "eq", "x", "count"];
+    const best = order.map(r => ds.filter(d => d.rule === r)).find(a => a.length);
+    const d = best[rand(best.length)];
+    return { kind: "place", i: d.i, v: d.v, title: `This cell must be a ${symName(d.v)}`, tag: RULE_TAG[d.rule],
+      html: `<p>${directText(d)}</p>`, from: d.from, edges: d.edges || [] };
+  }
+  // 2. Look at a whole row or column.
+  const lds = lineReasons(g, edg);
+  if (lds.length) {
+    let best = null, bestD = null;
+    for (const d of lds) {
+      const r = refute(g, edg, d.i, 1 - d.v, d.line);
+      if (r && (!best || chainCost(r) < chainCost(best))) { best = r; bestD = d; }
+    }
+    if (best) return { kind: "place", i: bestD.i, v: bestD.v, title: `This cell must be a ${symName(bestD.v)}`, tag: RULE_TAG.line,
+      html: chainHTML(best, `Look at ${lineName(bestD.line)}.`), chain: best, edges: LINES[bestD.line].edges.filter(e => edg[e]) };
+    const d = lds[0];
+    return { kind: "place", i: d.i, v: d.v, title: `This cell must be a ${symName(d.v)}`, tag: RULE_TAG.line,
+      html: `<p>Look at ${lineName(d.line)}. Try every way to fill its empty cells with ${HALF} stars and ${HALF} crescents that avoids three in a row and keeps its signs. In all of them, this cell is a <b>${symName(d.v)}</b>.</p>`,
+      from: d.from, edges: d.edges };
+  }
+  // 3. A "what if": try each empty cell and keep the shortest chain to a broken rule.
+  let best = null;
+  for (let i = 0; i < NN && !(best && best.steps.length <= 2); i++) {
+    if (g[i] !== EMPTY) continue;
+    const r = refute(g, edg, i, 1 - S.sol[i]);
+    if (r && (!best || chainCost(r) < chainCost(best))) best = r;
+  }
+  if (best) return { kind: "place", i: best.cell, v: 1 - best.assumed, title: `This cell must be a ${symName(1 - best.assumed)}`, tag: RULE_TAG.trial,
+    html: chainHTML(best, "No simple step is left, so try a “what if”."), chain: best };
+  return null;
+}
+
+/* ----- showing it ----- */
+let explained = null;
+function clearExplain() {
+  explained = null;
+  $("#explain").hidden = true;
+  cellEls.forEach(el => {
+    el.classList.remove("hl-target", "hl-from", "hl-bad", "hl-chain");
+    el.querySelectorAll(".ghost,.stepn").forEach(x => x.remove());
+  });
+  markEls.forEach(m => m.classList.remove("hl"));
+}
+function ghost(i, v, label) {
+  const el = cellEls[i];
+  if (S.grid[i] === EMPTY && v != null) el.insertAdjacentHTML("beforeend", `<span class="ghost s${v}">${v === SUN ? sunSVG : moonSVG}</span>`);
+  if (label != null) el.insertAdjacentHTML("beforeend", `<span class="stepn">${label}</span>`);
+}
+function longHint() {
+  if (S.won) return;
+  clearExplain();
+  const ex = explainNext();
+  if (!ex) return shortHint();
+  explained = ex;
+  if (ex.kind !== "error") { S.hints++; save(); }
+  (ex.from || []).forEach(i => cellEls[i].classList.add("hl-from"));
+  (ex.bad || []).forEach(i => cellEls[i].classList.add("hl-bad"));
+  (ex.edges || []).forEach(e => markEls.get(e) && markEls.get(e).classList.add("hl"));
+  if (ex.chain) {
+    const r = ex.chain;
+    cellEls[r.cell].classList.add("hl-target"); ghost(r.cell, r.assumed, "?");
+    r.steps.forEach((st, k) => { cellEls[st.i].classList.add("hl-chain"); ghost(st.i, st.v, k + 1); });
+    (r.bad.cells || []).forEach(i => cellEls[i].classList.add("hl-bad"));
+    if (r.bad.kind === "both") { cellEls[r.bad.i].classList.add("hl-bad"); ghost(r.bad.i, null, "!"); }
+    (r.bad.edges || []).forEach(e => markEls.get(e) && markEls.get(e).classList.add("hl"));
+  } else if (ex.kind === "place") {
+    cellEls[ex.i].classList.add("hl-target"); ghost(ex.i, ex.v);
+  }
+  const actions = ex.kind === "place" ? `<button class="btn" data-ex="close">Got it</button><button class="btn primary" data-ex="place">Place the ${symName(ex.v)}</button>`
+    : ex.kind === "wrong" ? `<button class="btn" data-ex="close">Keep it</button><button class="btn primary" data-ex="remove">Remove it</button>`
+    : `<button class="btn primary" data-ex="close">Got it</button>`;
+  $("#explain").innerHTML = `<div class="tag">${ex.tag}</div><h3>${ex.title}</h3>${ex.html}<div class="ex-actions">${actions}</div>`;
+  $("#explain").hidden = false;
+  $("#explain").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+$("#explain").onclick = e => {
+  const b = e.target.closest("[data-ex]"); if (!b || !explained) return;
+  const ex = explained; clearExplain();
+  if (b.dataset.ex === "place") { setCell(ex.i, ex.v); flash(ex.i); after(); }
+  if (b.dataset.ex === "remove") { setCell(ex.i, EMPTY); flash(ex.i); after(); }
+};
+
+/* ----- the Hint button: short or long ----- */
+function toggleHintMenu(show) {
+  const m = $("#hintMenu");
+  m.hidden = show === undefined ? !m.hidden : !show;
+}
+document.addEventListener("click", e => {
+  if (!$("#hintMenu").hidden && !e.target.closest("#hintMenu,#hintBtn")) toggleHintMenu(false);
+});
+$("#hintMenu").onclick = e => {
+  const b = e.target.closest("[data-hint]"); if (!b) return;
+  toggleHintMenu(false);
+  b.dataset.hint === "long" ? longHint() : shortHint();
+};
+
+/* ---------- sharing ---------- */
+let shareMsg = "";
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {}
+    ta.remove(); return ok;
+  }
+}
+function openShare(rec) {
+  const name = labelOf(rec.size, rec.level, rec.num), url = shareURL(rec);
+  shareMsg = rec.first != null
+    ? `I solved Stars & Crescents ${name} in ${fmt(rec.best)}. Can you beat it?`
+    : `Try Stars & Crescents ${name} with me:`;
+  $("#shareTitle").textContent = `Share ${name}`;
+  $("#shareText").textContent = shareMsg;
+  $("#shareInput").value = url;
+  $("#shareName").textContent = name;
+  $("#shareLocal").hidden = location.protocol !== "file:";
+  $("#nativeShare").hidden = !navigator.share;
+  shareDlg.showModal();
+}
+
+/* ---------- puzzle list ---------- */
+const listFilter = { size: "all", level: "all" };
+function renderList() {
+  const chip = (kind, k, text) => `<button class="chip${String(listFilter[kind]) === String(k) ? " on" : ""}" data-kind="${kind}" data-k="${k}">${text}</button>`;
+  $("#sizeFilter").innerHTML = chip("size", "all", "All sizes") + SIZES.map(n => chip("size", n, sizeName(n))).join("");
+  $("#listFilter").innerHTML = chip("level", "all", "All levels") + LEVEL_KEYS.map(k => chip("level", k, LEVELS[k].label)).join("");
+  const all = Object.values(records)
+    .filter(r => (listFilter.size === "all" || r.size === +listFilter.size) && (listFilter.level === "all" || r.level === listFilter.level))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const solved = all.filter(r => r.first != null).length;
+  $("#listSummary").textContent = all.length ? `${all.length} puzzle${all.length > 1 ? "s" : ""} · ${solved} solved` : "";
+  if (!all.length) { $("#plist").innerHTML = `<div class="empty">No puzzles here yet.</div>`; return; }
+  $("#plist").innerHTML = all.map(r => {
+    const date = new Date(r.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    let st, sub;
+    if (r.first != null) {
+      st = `<span class="st solved">✓</span>`;
+      sub = `Solved in ${fmt(r.first)}` + (r.best < r.first ? ` · best ${fmt(r.best)}` : "") + (r.hints ? ` · ${r.hints} hint${r.hints > 1 ? "s" : ""}` : "");
+    } else if (r.elapsed > 0 || r.hints > 0) {
+      const filled = r.grid ? [...r.grid].filter(c => c !== ".").length : 0;
+      const pct = Math.round(filled / (r.size * r.size) * 100);
+      st = `<span class="st prog" style="--p:${pct}%"></span>`;
+      sub = `In progress · ${pct}% filled · ${fmt(r.elapsed)}`;
+    } else { st = `<span class="st new"></span>`; sub = "Not started"; }
+    return `<div class="prow${S && r.id === S.id ? " cur" : ""}" data-id="${r.id}">${st}
+      <div class="t"><b>${labelOf(r.size, r.level, r.num)}</b><span>${sub} · ${date}</span></div>
+      <button class="icon-btn sm" data-share="${r.id}" title="Share" aria-label="Share ${labelOf(r.size, r.level, r.num)}">${shareIcon}</button></div>`;
+  }).join("");
+}
+function openList() {
+  $("#openSize").value = S.size;
+  $("#openLevel").value = S.level;
+  $("#openNum").value = "";
+  updateNumHint();
+  $("#openLink").value = "";
+  listFilter.size = listFilter.level = "all";
+  renderList(); listDlg.showModal();
+}
+function openFromForm() {
+  const link = $("#openLink").value.trim();
+  const size = +$("#openSize").value, level = $("#openLevel").value;
+  if (link) { if (!openFromText(link, size)) toast("Couldn't read that — try a link or a name like 8x8 Hard #17"); return; }
+  const num = $("#openNum").value || nextNumber(size, level);
+  if (!openPuzzle(size, level, num)) toast("Enter a puzzle number of 1 or more");
+}
+function updateNumHint() { $("#openNum").placeholder = `next: #${nextNumber(+$("#openSize").value, $("#openLevel").value)}`; }
+
+/* ---------- wiring ---------- */
+const shareIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/></svg>`;
+document.querySelectorAll("[data-share-icon]").forEach(e => e.insertAdjacentHTML("afterbegin", shareIcon));
+$("#undoBtn").onclick = undo;
+$("#clearBtn").onclick = restart;
+$("#hintBtn").onclick = () => { if (!S.won) toggleHintMenu(); };
+$("#shareBtn").onclick = () => openShare(records[S.id]);
+$("#newBtn").onclick = () => newGame();
+$("#winNext").onclick = () => newGame();
+$("#winShare").onclick = () => { winDlg.close(); openShare(records[S.id]); };
+$("#helpBtn").onclick = () => helpDlg.showModal();
+$("#listBtn").onclick = openList;
+$("#pnum").onclick = openList;
+$("#openGo").onclick = openFromForm;
+["#openNum", "#openLink"].forEach(s => $(s).addEventListener("keydown", e => { if (e.key === "Enter") openFromForm(); }));
+["#listFilter", "#sizeFilter"].forEach(s => $(s).onclick = e => {
+  const b = e.target.closest(".chip");
+  if (b) { listFilter[b.dataset.kind] = b.dataset.k; renderList(); }
+});
+$("#plist").onclick = e => {
+  const sh = e.target.closest("[data-share]");
+  if (sh) { const r = records[sh.dataset.share]; listDlg.close(); return openShare(r); }
+  const row = e.target.closest(".prow");
+  if (row) { const r = records[row.dataset.id]; openPuzzle(r.size, r.level, r.num); }
+};
+$("#openLevel").innerHTML = LEVEL_KEYS.map(k => `<option value="${k}">${LEVELS[k].label}</option>`).join("");
+$("#openSize").innerHTML = SIZES.map(n => `<option value="${n}">${sizeName(n)}</option>`).join("");
+$("#openSize").onchange = $("#openLevel").onchange = updateNumHint;
+$("#copyBtn").onclick = async () => {
+  const ok = await copyText(`${shareMsg}\n${$("#shareInput").value}`);
+  toast(ok ? "Copied — paste it to your friends" : "Couldn't copy, select the link and copy it");
+};
+$("#nativeShare").onclick = () => navigator.share({ title: "Stars & Crescents", text: shareMsg, url: $("#shareInput").value }).catch(() => {});
+$("#shareInput").onfocus = e => e.target.select();
+$("#diff").innerHTML = LEVEL_KEYS.map(k => `<button data-d="${k}" title="${LEVELS[k].blurb}">${LEVELS[k].label}</button>`).join("");
+document.querySelectorAll("#diff button").forEach(b => b.onclick = () => switchTo(S.size, b.dataset.d));
+$("#sizes").innerHTML = SIZES.map(n => `<button data-n="${n}">${sizeName(n)}</button>`).join("");
+document.querySelectorAll("#sizes button").forEach(b => b.onclick = () => switchTo(+b.dataset.n, S.level));
+const applyTheme = t => { document.documentElement.dataset.theme = t; localStorage.setItem(STORE + "-theme", t); };
+$("#themeBtn").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+applyTheme(localStorage.getItem(STORE + "-theme") || localStorage.getItem("solluna-v1-theme") ||
+           (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+document.addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]")) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+});
+window.addEventListener("hashchange", () => {
+  if (S && location.hash.slice(1) !== hashFor(records[S.id])) openFromText(location.hash, S.size);
+});
+setInterval(() => {
+  if (!S || S.won || document.hidden || document.querySelector("dialog[open]")) return;
+  S.elapsed++; updateTimer();
+  if (S.elapsed % 5 === 0) save();
+}, 1000);
+
+/* ---------- start ---------- */
+if (!(location.hash.length > 1 && openFromText(location.hash))) {
+  const curId = localStorage.getItem(STORE + "-current") || "";
+  const cur = records[curId] || records["6-" + curId];   // older saves had no size in the id
+  if (cur) openPuzzle(cur.size, cur.level, cur.num);
+  else openPuzzle(6, "easy", nextNumber(6, "easy"));
+}
+if (!localStorage.getItem(STORE + "-seen")) { localStorage.setItem(STORE + "-seen", "1"); helpDlg.showModal(); }
+window.__solluna = { get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
+})();
+</script>
+</body>
+</html>

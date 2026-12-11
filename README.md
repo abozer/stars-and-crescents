@@ -1,0 +1,24 @@
+# Stars & Crescents
+
+An endless logic puzzle. Fill the grid with stars and crescents:
+
+- Each row and column holds half stars and half crescents.
+- No more than two of the same symbol next to each other.
+- `=` joins cells that match; `×` joins cells that are opposite.
+
+**Play:** https://abozer.github.io/stars-and-crescents/
+
+## Features
+
+- Grid sizes 6×6, 8×8 and 10×10, each with five levels (Beginner to Expert).
+- Unlimited puzzles, each with exactly one solution and solvable by logic alone.
+- Numbered puzzles: "8×8 Hard #17" is the same puzzle for everyone, so friends can play the same ones.
+- Share links that carry the puzzle itself.
+- A list of every puzzle you've played, with progress and times.
+- Short hints (place a piece) and long hints (explain the next step and the rules behind it).
+- Light and dark themes; works on phones.
+
+## Running it
+
+It's a single file with no dependencies: open `index.html` in a browser, or host it anywhere that serves static files.
+Progress is saved in the browser (localStorage).
