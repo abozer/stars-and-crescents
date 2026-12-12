@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stars &amp; Crescents — endless logic puzzle</title>
+<meta name="claude:search" content="An endless logic puzzle game: fill a square grid with stars and crescents so each row and column holds half of each, with no three alike in a row and = or × marks between cells. Choose 6×6, 8×8 or 10×10 grids and seven difficulty levels, get hints, track your times and share numbered puzzles. Clean card-style board with light and dark themes, in the binary puzzle family (Takuzu, Binairo).">
 <style>
 :root{
   --bg:#f6f1ea;--card:#fffdf9;--ink:#2b2622;--muted:#8a8178;--line:#e7ded3;
@@ -664,7 +665,10 @@ function openPuzzle(size, level, num, code) {
   return true;
 }
 const hashFor = rec => `${rec.size}-${rec.level}-${rec.num}.${rec.code}`;
-const shareURL = rec => location.href.split("#")[0] + "#" + hashFor(rec);
+// Inside an embedded viewer (such as an artifact frame) location.href is not a link anyone can open: share the public site instead.
+const PUBLIC_URL = "https://abozer.github.io/stars-and-crescents/";
+const embedded = (() => { try { return window.top !== window; } catch { return true; } })();
+const shareURL = rec => (embedded ? PUBLIC_URL : location.href.split("#")[0]) + "#" + hashFor(rec);
 // Reads links (…#8-hard-17.CODE), old links (…#hard-17.CODE) and names ("8x8 Hard #17", "Hard 17").
 const LEVEL_PATTERNS = LEVEL_KEYS.map(k => LEVELS[k].label.toLowerCase().split(" ").join("[\\s-]*")).sort((a, b) => b.length - a.length);
 const levelFromText = t => LEVEL_KEYS.find(k => LEVELS[k].label.toLowerCase().replace(/\s/g, "") === t.toLowerCase().replace(/[\s-]/g, ""));
@@ -1205,8 +1209,8 @@ function openShare(rec) {
   $("#shareText").textContent = shareMsg;
   $("#shareInput").value = url;
   $("#shareName").textContent = name;
-  $("#shareLocal").hidden = location.protocol !== "file:";
-  $("#nativeShare").hidden = !navigator.share;
+  $("#shareLocal").hidden = embedded || location.protocol !== "file:";
+  $("#nativeShare").hidden = embedded || !navigator.share;
   shareDlg.showModal();
 }
 
@@ -1306,9 +1310,11 @@ $("#diff").innerHTML = LEVEL_KEYS.map(k => `<button data-d="${k}" title="${LEVEL
 document.querySelectorAll("#diff button").forEach(b => b.onclick = () => switchTo(S.size, b.dataset.d));
 $("#sizes").innerHTML = SIZES.map(n => `<button data-n="${n}">${sizeName(n)}</button>`).join("");
 document.querySelectorAll("#sizes button").forEach(b => b.onclick = () => switchTo(+b.dataset.n, S.level));
-const applyTheme = t => { document.documentElement.dataset.theme = t; localStorage.setItem(STORE + "-theme", t); };
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const applyTheme = t => { document.documentElement.dataset.theme = t; lsSet(STORE + "-theme", t); };
 $("#themeBtn").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
-applyTheme(localStorage.getItem(STORE + "-theme") || localStorage.getItem("solluna-v1-theme") ||
+applyTheme(lsGet(STORE + "-theme") || lsGet("solluna-v1-theme") || document.documentElement.dataset.theme ||
            (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 document.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]")) return;
@@ -1325,12 +1331,12 @@ setInterval(() => {
 
 /* ---------- start ---------- */
 if (!(location.hash.length > 1 && openFromText(location.hash))) {
-  const curId = localStorage.getItem(STORE + "-current") || "";
+  const curId = lsGet(STORE + "-current") || "";
   const cur = records[curId] || records["6-" + curId];   // older saves had no size in the id
   if (cur) openPuzzle(cur.size, cur.level, cur.num);
   else openPuzzle(6, "easy", nextNumber(6, "easy"));
 }
-if (!localStorage.getItem(STORE + "-seen")) { localStorage.setItem(STORE + "-seen", "1"); helpDlg.showModal(); }
+if (!lsGet(STORE + "-seen")) { lsSet(STORE + "-seen", "1"); helpDlg.showModal(); }
 window.__solluna = { grade, stepBasic, stepLine, stepTrial, propagate, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
 })();
 </script>
