@@ -28,6 +28,7 @@ body{
   -webkit-tap-highlight-color:transparent;transition:background .25s,color .25s;
 }
 button{font:inherit;color:inherit}
+html{touch-action:manipulation}   /* no double-tap zoom on phones (pinch zoom still works) */
 header{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;padding:18px 20px 6px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:-.02em}
 .logo #logoIcon{display:flex;gap:1px}
@@ -45,6 +46,11 @@ main{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:c
 #sizes{margin:6px 0 8px}
 #sizes button{padding:6px 16px;font-size:13px}
 #sizes + #diff{margin-top:0}
+#diff{flex-wrap:wrap;justify-content:center;border-radius:22px;max-width:100%}
+.board-wrap.no-anim .cell,.board-wrap.no-anim .mark{transition:none!important}
+.board-wrap.loading::after{content:"Making a puzzle…";position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;z-index:4;
+  background:color-mix(in srgb,var(--card) 75%,transparent);color:var(--muted);font-weight:700;font-size:15px}
+.win-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
 .status{display:flex;align-items:center;gap:14px;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}
 .blurb{font-size:13px;color:var(--muted);font-weight:600;margin:2px 0 12px;min-height:1em}
 .status .sub{font-size:13px;color:var(--muted);font-weight:600}
@@ -191,6 +197,10 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
   </div>
   <div class="explain" id="explain" hidden aria-live="polite"></div>
   <div class="tools">
+    <div class="hint-menu" id="newMenu" hidden>
+      <button data-new="next"><b>Next puzzle</b><span id="newNextSub"></span></button>
+      <button data-new="random"><b>Random puzzle</b><span id="newRandSub"></span></button>
+    </div>
     <div class="hint-menu" id="hintMenu" hidden>
       <button data-hint="short"><b>Short hint</b><span>Place one correct piece</span></button>
       <button data-hint="long"><b>Long hint</b><span>Show the next step and explain why</span></button>
@@ -222,8 +232,10 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
   <h2 style="margin-bottom:0" id="winTitle">Solved!</h2>
   <div class="big" id="winTime">0:00</div>
   <div class="meta" id="winMeta"></div>
-  <div class="dlg-actions">
+  <div class="dlg-actions win-actions">
+    <button class="btn" id="winBack">‹ Back</button>
     <button class="btn" id="winShare">Share</button>
+    <button class="btn" id="winRandom">Random</button>
     <button class="btn primary" id="winNext">Next puzzle</button>
   </div>
 </dialog>
@@ -414,6 +426,24 @@ function solve(giv, edg, tier) {
   }
 }
 
+// How hard a puzzle feels: solve it like a person (simple steps whenever possible) and count
+// how often a harder technique is needed. One harder step is used at a time, then back to simple ones.
+function grade(giv, edg) {
+  const g = giv.slice();
+  let lineUses = 0, trialUses = 0;
+  for (;;) {
+    if (!propagate(g, edg, TIER_BASIC)) return null;
+    if (!g.includes(EMPTY)) return { lineUses, trialUses };
+    let d = stepLine(g, edg);
+    if (d.conflict) return null;
+    if (d.size) { const [i, v] = d.entries().next().value; g[i] = v; lineUses++; continue; }
+    d = stepTrial(g, edg);
+    if (!d.size) return null;
+    for (const [i, v] of d) g[i] = v;
+    trialUses++;
+  }
+}
+
 /* ---------- generator ---------- */
 function genSolution() {
   for (;;) {
@@ -442,7 +472,10 @@ function genSolution() {
    tier:        the hardest technique the puzzle may need (see solver tiers above)
    needs:       the puzzle must NOT be solvable without that tier
    extraGivens / extraSigns: clues added back after trimming to the minimum,
-                as a fraction of the cell count, so they scale with grid size. */
+                as a fraction of the cell count, so they scale with grid size.
+   minLine / minTrial (per grid size): the puzzle must need at least this many
+                whole-row steps / "what if" steps when solved the human way (see grade()).
+   The key is part of each numbered puzzle's seed, so keys must never be renamed. */
 const LEVELS = {
   beginner: { label: "Beginner", tier: TIER_BASIC, needs: false, extraGivens: 0.17, extraSigns: 0.08,
               blurb: "Lots of clues, simple steps" },
@@ -452,15 +485,22 @@ const LEVELS = {
               blurb: "Simple steps, bare minimum of clues" },
   hard:     { label: "Hard",     tier: TIER_LINE,  needs: true,  extraGivens: 0, extraSigns: 0,
               blurb: "Think about whole rows and columns" },
+  veryhard: { label: "Very Hard", tier: TIER_LINE, needs: true,  extraGivens: 0, extraSigns: 0,
+              minLine: { 6: 7, 8: 11, 10: 16 },
+              blurb: "Whole-row thinking again and again" },
   expert:   { label: "Expert",   tier: TIER_TRIAL, needs: true,  extraGivens: 0, extraSigns: 0,
               blurb: "Needs “what if” reasoning" },
+  ultra:    { label: "Ultra",    tier: TIER_TRIAL, needs: true,  extraGivens: 0, extraSigns: 0,
+              minTrial: { 6: 3, 8: 5, 10: 10 },
+              blurb: "Several “what if” steps" },
 };
 const LEVEL_KEYS = Object.keys(LEVELS);
 
 function generate(diff) {
   const L = LEVELS[diff] || LEVELS.easy;
-  const maxAttempts = 80;
-  let fallback = null;
+  const graded = L.minLine || L.minTrial;
+  const maxAttempts = graded ? 25 : 80;          // graded levels: each try is costlier, and most pass
+  let fallback = null, best = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const sol = genSolution();
     const giv = sol.slice();
@@ -481,9 +521,16 @@ function generate(diff) {
     const balanced = nGiv >= 2 && nGiv <= NN * 0.3;
     const needsTier = !L.needs || !solve(giv, edg, L.tier - 1);
     if (needsTier) fallback = { giv, edg, sol };
-    if (balanced && needsTier) return { giv, edg, sol };
+    let enough = true;
+    if (graded && needsTier && balanced) {
+      const gr = grade(giv, edg);
+      const score = L.minTrial ? gr.trialUses : gr.lineUses;
+      enough = score >= (L.minTrial || L.minLine)[N];
+      if (!best || score > best.score) best = { score, p: { giv, edg, sol } };
+    }
+    if (balanced && needsTier && enough) return { giv, edg, sol };
   }
-  return fallback || generate("medium");
+  return (best && best.p) || fallback || generate("medium");
 }
 
 /* ---------- numbered puzzles ----------
@@ -591,7 +638,7 @@ function openPuzzle(size, level, num, code) {
         grid: rec.grid ? strToGrid(rec.grid) : p.giv.slice(), elapsed: rec.elapsed, won: rec.won, hints: rec.hints };
   undoStack = [];
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
-  buildBoard(); render();
+  buildBoard(); render({ now: true });
   if (S.won) wrap.classList.add("won");
   save();
   try { window.history.replaceState(null, "", "#" + hashFor(rec)); } catch {}
@@ -600,19 +647,39 @@ function openPuzzle(size, level, num, code) {
 const hashFor = rec => `${rec.size}-${rec.level}-${rec.num}.${rec.code}`;
 const shareURL = rec => location.href.split("#")[0] + "#" + hashFor(rec);
 // Reads links (…#8-hard-17.CODE), old links (…#hard-17.CODE) and names ("8x8 Hard #17", "Hard 17").
-const LINK_RE = new RegExp(`(?:\\b(\\d{1,2})(?:\\s*[x×]\\s*\\d{1,2})?[\\s-]*)?\\b(${LEVEL_KEYS.join("|")})[\\s#-]*(\\d+)(?:\\.([A-Za-z0-9_-]+))?`, "i");
+const LEVEL_PATTERNS = LEVEL_KEYS.map(k => LEVELS[k].label.toLowerCase().split(" ").join("[\\s-]*")).sort((a, b) => b.length - a.length);
+const levelFromText = t => LEVEL_KEYS.find(k => LEVELS[k].label.toLowerCase().replace(/\s/g, "") === t.toLowerCase().replace(/[\s-]/g, ""));
+const LINK_RE = new RegExp(`(?:\\b(\\d{1,2})(?:\\s*[x×]\\s*\\d{1,2})?[\\s-]*)?\\b(${LEVEL_PATTERNS.join("|")})[\\s#-]*(\\d+)(?:\\.([A-Za-z0-9_-]+))?`, "i");
 function openFromText(txt, defaultSize) {
   txt = decodeURIComponent(txt || "");
   if (/:\/\/|^#/.test(txt)) txt = txt.slice(txt.indexOf("#") + 1);   // a link: look only after the #
   const m = LINK_RE.exec(txt);
-  return !!m && openPuzzle(m[1] || defaultSize || 6, m[2].toLowerCase(), m[3], m[4]);
+  return !!m && openPuzzle(m[1] || defaultSize || 6, levelFromText(m[2]), m[3], m[4]);
 }
-function newGame(size, level) { size = size || S.size; level = level || S.level; openPuzzle(size, level, nextNumber(size, level)); }
+// Big Expert/Ultra grids can take a moment to make: show a note on the board first.
+function busy(size, level, fn) {
+  if (LEVELS[level].tier < TIER_TRIAL || size < 8) return fn();
+  wrap.classList.add("loading");
+  setTimeout(() => { try { fn(); } finally { wrap.classList.remove("loading"); } }, 40);
+}
+function newGame(size, level) {
+  size = size || S.size; level = level || S.level;
+  busy(size, level, () => openPuzzle(size, level, nextNumber(size, level)));
+}
+// A random puzzle you haven't opened yet, numbered 1–9999 so it can still be shared.
+function randomNumber(size, level) {
+  for (let k = 0; k < 100; k++) { const n = 1 + Math.floor(Math.random() * 9999); if (!records[idOf(size, level, n)]) return n; }
+  return nextNumber(size, level);
+}
+function randomGame(size, level) {
+  size = size || S.size; level = level || S.level;
+  busy(size, level, () => openPuzzle(size, level, randomNumber(size, level)));
+}
 function switchTo(size, level) {
   // Resume your latest unfinished puzzle of that size and level, or start the next new one.
   const open = Object.values(records).filter(r => r.size === size && r.level === level && !r.won && (r.elapsed > 0 || r.hints > 0))
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  open ? openPuzzle(size, level, open.num) : newGame(size, level);
+  open ? busy(size, level, () => openPuzzle(size, level, open.num)) : newGame(size, level);
 }
 
 /* ---------- rendering ---------- */
@@ -637,6 +704,8 @@ function buildBoard() {
   wrap.dataset.size = N; wrap.style.setProperty("--n", N);
   marks.innerHTML = ""; markEls.clear(); shown = new Array(NN).fill(null);
   wrap.classList.remove("won");
+  wrap.classList.add("no-anim");               // a new board appears at once, without fading cells
+  requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.remove("no-anim")));
   S.edg.forEach((t, e) => {
     if (!t) return;
     const E = EDGES[e], m = document.createElement("div");
@@ -673,21 +742,34 @@ function errors(g, edg) {
   });
   return { cells, edges };
 }
-function render() {
+// Mistakes are shown after a short pause, so passing through a star on the way to a
+// crescent (two quick taps) never flashes. Fixed mistakes clear right away.
+const ERR_DELAY = 900;
+let errTimer = 0;
+function showErrors(err, now) {
+  clearTimeout(errTimer);
+  cellEls.forEach((el, i) => { if (!err.cells.has(i)) el.classList.remove("err"); });
+  markEls.forEach((m, e) => { if (!err.edges.has(e)) m.classList.remove("err"); });
+  const add = () => {
+    cellEls.forEach((el, i) => { if (err.cells.has(i)) el.classList.add("err"); });
+    markEls.forEach((m, e) => { if (err.edges.has(e)) m.classList.add("err"); });
+  };
+  if (now) add(); else if (err.cells.size) errTimer = setTimeout(add, ERR_DELAY);
+}
+function render(opts = {}) {
   const err = errors(S.grid, S.edg);
   cellEls.forEach((el, i) => {
     const v = S.grid[i];
     el.classList.toggle("given", S.giv[i] !== EMPTY);
-    el.classList.toggle("err", err.cells.has(i));
     if (shown[i] !== v) {
       el.dataset.v = v;
       el.innerHTML = v === SUN ? sunSVG : v === MOON ? moonSVG : "";
       el.classList.remove("pop"); void el.offsetWidth;
-      if (v !== EMPTY && shown[i] !== null) el.classList.add("pop");
+      if (v !== EMPTY && shown[i] !== null && opts.pop !== false) el.classList.add("pop");
       shown[i] = v;
     }
   });
-  markEls.forEach((m, e) => m.classList.toggle("err", err.edges.has(e)));
+  showErrors(err, opts.now);
   updateTimer(); updateStats();
   return err;
 }
@@ -751,7 +833,7 @@ function undo() {
   if (explained) clearExplain();
   const h = undoStack.pop();
   if (!h) return toast("Nothing to undo");
-  S.grid[h.i] = h.prev; render(); save();
+  S.grid[h.i] = h.prev; render({ pop: false }); save();
 }
 function restart() {
   if (explained) clearExplain();
@@ -1056,12 +1138,14 @@ $("#explain").onclick = e => {
 };
 
 /* ----- the Hint button: short or long ----- */
-function toggleHintMenu(show) {
-  const m = $("#hintMenu");
+function toggleMenu(sel, show) {
+  const m = $(sel);
   m.hidden = show === undefined ? !m.hidden : !show;
 }
+function toggleHintMenu(show) { if (show !== false) toggleMenu("#newMenu", false); toggleMenu("#hintMenu", show); }
 document.addEventListener("click", e => {
-  if (!$("#hintMenu").hidden && !e.target.closest("#hintMenu,#hintBtn")) toggleHintMenu(false);
+  if (!$("#hintMenu").hidden && !e.target.closest("#hintMenu,#hintBtn")) toggleMenu("#hintMenu", false);
+  if (!$("#newMenu").hidden && !e.target.closest("#newMenu,#newBtn")) toggleMenu("#newMenu", false);
 });
 $("#hintMenu").onclick = e => {
   const b = e.target.closest("[data-hint]"); if (!b) return;
@@ -1149,8 +1233,19 @@ $("#undoBtn").onclick = undo;
 $("#clearBtn").onclick = restart;
 $("#hintBtn").onclick = () => { if (!S.won) toggleHintMenu(); };
 $("#shareBtn").onclick = () => openShare(records[S.id]);
-$("#newBtn").onclick = () => newGame();
+$("#newBtn").onclick = () => {
+  $("#newNextSub").textContent = labelOf(S.size, S.level, nextNumber(S.size, S.level));
+  $("#newRandSub").textContent = `Any ${kindOf(S.size, S.level)} puzzle you haven't played`;
+  toggleHintMenu(false); toggleMenu("#newMenu");
+};
+$("#newMenu").onclick = e => {
+  const b = e.target.closest("[data-new]"); if (!b) return;
+  toggleMenu("#newMenu", false);
+  b.dataset.new === "random" ? randomGame() : newGame();
+};
 $("#winNext").onclick = () => newGame();
+$("#winRandom").onclick = () => randomGame();
+$("#winBack").onclick = () => winDlg.close();
 $("#winShare").onclick = () => { winDlg.close(); openShare(records[S.id]); };
 $("#helpBtn").onclick = () => helpDlg.showModal();
 $("#listBtn").onclick = openList;
@@ -1205,7 +1300,7 @@ if (!(location.hash.length > 1 && openFromText(location.hash))) {
   else openPuzzle(6, "easy", nextNumber(6, "easy"));
 }
 if (!localStorage.getItem(STORE + "-seen")) { localStorage.setItem(STORE + "-seen", "1"); helpDlg.showModal(); }
-window.__solluna = { get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
+window.__solluna = { grade, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
 })();
 </script>
 </body>

@@ -10,7 +10,8 @@ An endless logic puzzle. Fill the grid with stars and crescents:
 
 ## Features
 
-- Grid sizes 6×6, 8×8 and 10×10, each with five levels (Beginner to Expert).
+- Grid sizes 6×6, 8×8 and 10×10, each with seven levels (Beginner, Easy, Medium, Hard, Very Hard, Expert, Ultra).
+- Next puzzle or a random puzzle at any size and level.
 - Unlimited puzzles, each with exactly one solution and solvable by logic alone.
 - Numbered puzzles: "8×8 Hard #17" is the same puzzle for everyone, so friends can play the same ones.
 - Share links that carry the puzzle itself.
