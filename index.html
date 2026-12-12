@@ -38,6 +38,7 @@ header{width:100%;max-width:520px;display:flex;justify-content:space-between;ali
 .icon-btn:hover{background:var(--btn-hover)}
 .icon-btn svg{width:20px;height:20px}
 .hdr-right{display:flex;gap:10px}
+@media (max-width:420px){header{padding:14px 12px 4px}.hdr-right{gap:6px}.logo{gap:6px;font-size:19px}}
 
 main{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:center;padding:8px 16px 32px}
 .seg{display:flex;background:var(--btn);border-radius:999px;padding:4px;box-shadow:var(--shadow);margin:8px 0 14px}
@@ -633,6 +634,7 @@ function save() {
   if (!S) return;
   Object.assign(records[S.id], { grid: gridToStr(S.grid), elapsed: S.elapsed, won: S.won, hints: S.hints, updatedAt: Date.now() });
   persist();
+  hooks.save.forEach(f => f(records[S.id]));
 }
 function nextNumber(size, level) { let n = 1; while (records[idOf(size, level, n)]) n++; return n; }
 
@@ -651,7 +653,7 @@ function openPuzzle(size, level, num, code) {
   if (!rec) {
     const now = Date.now();
     rec = records[id] = { id, size, level, num, code: encode(p.giv, p.edg), grid: null, elapsed: 0, won: false, hints: 0,
-                          best: null, first: null, solvedAt: null, openedAt: now, updatedAt: now };
+                          best: null, first: null, solvedAt: null, openedAt: now, updatedAt: now, touched: false };
   }
   S = { id, size, level, num, giv: p.giv, edg: p.edg, sol: p.sol,
         grid: rec.grid ? strToGrid(rec.grid) : p.giv.slice(), elapsed: rec.elapsed, won: rec.won, hints: rec.hints };
@@ -828,6 +830,7 @@ function play(i, dir) {
   if (explained) clearExplain();
   const order = [EMPTY, SUN, MOON];
   const next = order[(order.indexOf(S.grid[i]) + (dir > 0 ? 1 : 2)) % 3];
+  records[S.id].touched = true;          // a piece was placed: this copy has real progress
   setCell(i, next); after();
 }
 function after() {
@@ -853,6 +856,7 @@ function win() {
   else parts.push(`${kindOf(S.size, S.level)} best: ${fmt(prev.best)}`);
   if (S.hints) parts.push(`${S.hints} hint${S.hints > 1 ? "s" : ""}`);
   $("#winMeta").textContent = parts.join(" · ");
+  hooks.win.forEach(f => f({ record: r, time: S.elapsed, hints: S.hints }));
   setTimeout(() => winDlg.showModal(), 750);
 }
 function undo() {
@@ -1323,6 +1327,50 @@ setInterval(() => {
   if (S.elapsed % 5 === 0) save();
 }, 1000);
 
+/* ---------- bridge for online play (online.js) ----------
+   The game works fully offline. When online play is set up, online.js signs players in,
+   copies their saved puzzles to the cloud and back, and posts solve times to leaderboards. */
+const hooks = { save: [], win: [] };
+const minOf = (a, b) => a == null ? b : b == null ? a : Math.min(a, b);
+// Combine a saved puzzle from the cloud with the one on this device. Returns true if this device changed.
+function mergeRecord(c) {
+  if (!c || !c.id || !c.code || !LEVELS[c.level] || !SIZES.includes(c.size)) return false;
+  const l = records[c.id];
+  let m;
+  if (!l) m = c;
+  else if (l.code !== c.code) {          // same name, different puzzle (numbering changed): keep the more useful one
+    const cloudBetter = (c.best != null && l.best == null) || ((c.best != null) === (l.best != null) && (c.updatedAt || 0) > (l.updatedAt || 0));
+    if (!cloudBetter) return false;
+    m = c;
+  } else {
+    // Newest progress wins, except that a copy nobody has played yet (just opened on this device)
+    // never replaces one that has been played.
+    const played = r => r.touched || r.best != null || r.won || r.hints > 0 || (r.touched === undefined && r.elapsed > 0);
+    const newer = played(c) !== played(l) ? (played(c) ? c : l) : (c.updatedAt || 0) > (l.updatedAt || 0) ? c : l;
+    const firstBy = l.solvedAt == null ? c : c.solvedAt == null ? l : (c.solvedAt < l.solvedAt ? c : l);
+    m = { ...newer, best: minOf(l.best, c.best), first: firstBy.first ?? null, solvedAt: firstBy.solvedAt ?? null,
+          openedAt: minOf(l.openedAt, c.openedAt) };
+  }
+  if (l && JSON.stringify(l) === JSON.stringify(m)) return false;
+  records[c.id] = m;
+  return true;
+}
+window.StarsCrescents = {
+  get records() { return records; },
+  get current() { return S ? records[S.id] : null; },
+  merge(list) {
+    const changed = list.filter(mergeRecord).map(r => r.id);
+    if (!changed.length) return changed;
+    persist(); updateStats();
+    if (S && changed.includes(S.id) && !S.won) openPuzzle(S.size, S.level, S.num);
+    if (listDlg.open) renderList();
+    return changed;
+  },
+  onSave(fn) { hooks.save.push(fn); },
+  onWin(fn) { hooks.win.push(fn); },
+  toast, fmt, labelOf, LEVELS,
+};
+
 /* ---------- start ---------- */
 if (!(location.hash.length > 1 && openFromText(location.hash))) {
   const curId = localStorage.getItem(STORE + "-current") || "";
@@ -1334,5 +1382,6 @@ if (!localStorage.getItem(STORE + "-seen")) { localStorage.setItem(STORE + "-see
 window.__solluna = { grade, stepBasic, stepLine, stepTrial, propagate, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
 })();
 </script>
+<script type="module" src="online.js"></script>
 </body>
 </html>
