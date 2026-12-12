@@ -18,8 +18,8 @@ An endless logic puzzle. Fill the grid with stars and crescents:
 - A list of every puzzle you've played, with progress and times.
 - Short hints (place a piece) and long hints (explain the next step and the rules behind it).
 - Light and dark themes; works on phones.
-- Optional online play: sign in with your email and an 8-digit code (no password), pick a nickname,
-  keep your puzzles on every device, and compare times on each puzzle's leaderboard. Off until set up: see [ONLINE-SETUP.md](ONLINE-SETUP.md).
+- Optional leaderboards: pick a nickname (no sign-in) and compare times on every puzzle.
+  Off until set up: see [ONLINE-SETUP.md](ONLINE-SETUP.md).
 
 ## Running it
 

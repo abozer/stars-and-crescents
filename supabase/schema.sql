@@ -1,12 +1,12 @@
--- Stars & Crescents: online accounts, progress and leaderboards.
+-- Stars & Crescents: nicknames and leaderboards.
 -- Paste this whole file into Supabase → SQL Editor → New query, and press Run.
 -- It is safe to run again: it only creates what is missing and replaces rules and functions.
 --
+-- There is no sign-in: each browser gets an anonymous Supabase account automatically
+-- (turn on "anonymous sign-ins", see ONLINE-SETUP.md), and the player picks a nickname.
 -- Who can see what (enforced by the database itself, not by the game):
---   profiles  nickname per player            everyone can read; only you can create/change yours
---   progress  your saved puzzles and times   only you can read or change it
---   scores    your best time per puzzle      everyone can read (leaderboards); only you can add yours
--- Your email address stays in Supabase's own sign-in system and is never shown to other players.
+--   profiles  nickname per player          everyone can read; only you can create/change yours
+--   scores    your best time per puzzle    everyone can read (leaderboards); only you can add yours
 
 -- ---------- nicknames ----------
 create table if not exists public.profiles (
@@ -16,15 +16,6 @@ create table if not exists public.profiles (
 );
 -- "Moon" and "moon" count as the same nickname.
 create unique index if not exists profiles_nickname_unique on public.profiles (lower(nickname));
-
--- ---------- saved progress (one row per puzzle you have opened) ----------
-create table if not exists public.progress (
-  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  id         text not null check (id ~ '^[0-9]{1,2}-[a-z]{1,12}-[0-9]{1,9}$'),
-  data       jsonb not null check (pg_column_size(data) < 4000),
-  updated_at timestamptz not null default now(),
-  primary key (user_id, id)
-);
 
 -- ---------- scores (one row per player per puzzle) ----------
 -- A puzzle is identified by its code (the puzzle itself), so scores always compare the same puzzle.
@@ -63,7 +54,6 @@ create trigger keep_best_score before update on public.scores
 
 -- ---------- access rules ----------
 alter table public.profiles enable row level security;
-alter table public.progress enable row level security;
 alter table public.scores   enable row level security;
 
 drop policy if exists "nicknames are public" on public.profiles;
@@ -74,10 +64,6 @@ create policy "create own profile"   on public.profiles for insert to authentica
 create policy "change own profile"   on public.profiles for update to authenticated
   using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
-drop policy if exists "own progress only" on public.progress;
-create policy "own progress only" on public.progress for all to authenticated
-  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
-
 drop policy if exists "scores are public" on public.scores;
 drop policy if exists "add own score"     on public.scores;
 drop policy if exists "improve own score" on public.scores;
@@ -86,14 +72,13 @@ create policy "add own score"     on public.scores for insert to authenticated w
 create policy "improve own score" on public.scores for update to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-revoke all on public.profiles, public.progress, public.scores from anon, authenticated;
+revoke all on public.profiles, public.scores from anon, authenticated;
 grant select on public.profiles, public.scores to anon, authenticated;
 grant insert, update (nickname) on public.profiles to authenticated;
-grant select, insert, update, delete on public.progress to authenticated;
 grant insert, update on public.scores to authenticated;
 
 -- ---------- delete my account ----------
--- Removes the sign-in and, through the links above, the nickname, progress and scores.
+-- Removes this browser's anonymous account and, through the links above, its nickname and scores.
 create or replace function public.delete_my_account() returns void
 language sql security definer set search_path = '' as $$
   delete from auth.users where id = auth.uid();

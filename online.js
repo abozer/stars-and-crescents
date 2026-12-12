@@ -1,34 +1,31 @@
-/* Stars & Crescents: online play (optional).
-   Players sign in with their email and an 8-digit code (no password), pick a nickname,
-   get their saved puzzles copied to the cloud and back, and see leaderboards per puzzle.
+/* Stars & Crescents: nicknames and leaderboards (optional).
+   No sign-in: the first time a player picks a nickname, this browser quietly gets an anonymous
+   account, which owns the nickname and the times posted under it. Each puzzle has a leaderboard.
    Uses Supabase (https://supabase.com). Setup steps: ONLINE-SETUP.md.
    Until the two values below are filled in, this file does nothing and the game stays offline. */
 
 const SUPABASE_URL = "";   // Project URL, e.g. "https://abcdefghijklmnop.supabase.co"
 const SUPABASE_KEY = "";   // Publishable ("anon public") key. It is meant to be public; the database rules protect the data.
-const CODE_DIGITS = 8;     // must match Supabase → Authentication → Providers → Email → Email OTP length
 
 const SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 const NICK_RE = /^[A-Za-z0-9_.-]([A-Za-z0-9_. -]{1,18})[A-Za-z0-9_.-]$/;
+const POSTED = "solluna-v2-posted";   // which solve times this browser has already posted
 
 if (window.__SC_TEST__) window.__scOnlineStart = main;            // tests start it with a stand-in server
 else if (SUPABASE_URL && SUPABASE_KEY && window.StarsCrescents)
-  import(SUPABASE_JS).then(m => main(m.createClient)).catch(e => console.warn("Online play unavailable:", e));
+  import(SUPABASE_JS).then(m => main(m.createClient)).catch(e => console.warn("Leaderboards unavailable:", e));
 
 function main(createClient) {
   const game = window.StarsCrescents;
   const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: "solluna-v2-auth" } });
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  let user = null, nickname = null, email = "", syncing = false, lastSync = null;
+  let user = null, nickname = null, editing = false;
 
   /* ---------- page parts ---------- */
   document.head.insertAdjacentHTML("beforeend", `<style>
-    .acct-state{margin:0 0 6px}
-    .acct-email{font-weight:700;word-break:break-all}
-    #codeInput{letter-spacing:.35em;font-size:22px;text-align:center;font-variant-numeric:tabular-nums}
     .link-btn{border:0;background:none;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}
-    .err-msg{color:var(--err);font-size:13.5px;margin:8px 0 0;min-height:0}
+    .err-msg{color:var(--err);font-size:13.5px;margin:8px 0 0}
     .acct-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     .acct-danger{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
     #icon-acct.on{box-shadow:var(--shadow),inset 0 0 0 2px var(--accent)}
@@ -41,11 +38,10 @@ function main(createClient) {
     .board-list .gap{display:block;text-align:center;color:var(--muted);padding:0}
     #lbBtn{margin-left:-6px}
     #winBoard{margin-top:6px}
-    #winBoard button{font-weight:700}
   </style>`);
 
   $("#listBtn").insertAdjacentHTML("beforebegin", `
-    <button class="icon-btn" id="icon-acct" title="Account" aria-label="Account">
+    <button class="icon-btn" id="icon-acct" title="Nickname" aria-label="Nickname">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>
     </button>`);
   $("#pnum").insertAdjacentHTML("afterend", `
@@ -55,7 +51,7 @@ function main(createClient) {
   $("#winMeta").insertAdjacentHTML("afterend", `<div class="meta" id="winBoard"></div>`);
   document.body.insertAdjacentHTML("beforeend", `
     <dialog id="acctDlg">
-      <h2 id="acctTitle">Sign in</h2>
+      <h2 id="acctTitle">Nickname</h2>
       <div id="acctBody"></div>
       <div class="dlg-actions"><button class="btn" id="acctClose">Close</button></div>
     </dialog>
@@ -72,248 +68,146 @@ function main(createClient) {
   const acctDlg = $("#acctDlg"), lbDlg = $("#lbDlg");
   $("#acctClose").onclick = () => acctDlg.close();
   $("#lbClose").onclick = () => lbDlg.close();
-  $("#icon-acct").onclick = () => { showAccount(); acctDlg.showModal(); };
+  $("#icon-acct").onclick = openAccount;
   $("#lbBtn").onclick = () => openBoard(game.current);
+  function openAccount() { editing = false; showAccount(); acctDlg.showModal(); }
 
-  /* ---------- account dialog ---------- */
-  let step = "email", resendAt = 0;
+  /* ---------- nickname dialog ---------- */
   function showAccount(msg = "") {
     const body = $("#acctBody"), err = msg ? `<p class="err-msg">${esc(msg)}</p>` : "";
-    if (user && !nickname) step = "nick";
-    else if (user) step = "in";
-    else if (step === "nick" || step === "in") step = "email";
-    if (step === "email") {
-      $("#acctTitle").textContent = "Sign in";
-      body.innerHTML = `
-        <p class="acct-state">Save your puzzles online, play on any device, and get on the leaderboards.
-          We'll email you an ${CODE_DIGITS}-digit code. No password needed.</p>
-        <input id="emailInput" class="wide" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(email)}" aria-label="Email address">
-        ${err}
-        <div class="acct-row"><button class="btn primary" id="sendCode">Email me a code</button></div>
-        <p class="note">Other players only see your nickname, never your email. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
-      const go = () => sendCode($("#emailInput").value.trim());
-      $("#sendCode").onclick = go;
-      $("#emailInput").onkeydown = e => { if (e.key === "Enter") go(); };
-      setTimeout(() => $("#emailInput").focus(), 50);
-    } else if (step === "code") {
-      $("#acctTitle").textContent = "Check your email";
-      body.innerHTML = `
-        <p class="acct-state">We sent an ${CODE_DIGITS}-digit code to <span class="acct-email">${esc(email)}</span>. It may take a minute, and may land in spam.</p>
-        <input id="codeInput" class="wide" inputmode="numeric" autocomplete="one-time-code" maxlength="${CODE_DIGITS}" placeholder="${"•".repeat(CODE_DIGITS)}" aria-label="${CODE_DIGITS}-digit code">
-        ${err}
-        <div class="acct-row"><button class="btn primary" id="verifyCode">Sign in</button></div>
-        <p class="note"><button class="link-btn" id="resend">Send a new code</button> · <button class="link-btn" id="otherEmail">Use a different email</button></p>`;
-      const inp = $("#codeInput");
-      const go = () => verifyCode(inp.value);
-      inp.oninput = () => { inp.value = inp.value.replace(/\D/g, "").slice(0, CODE_DIGITS); if (inp.value.length === CODE_DIGITS) go(); };
-      inp.onkeydown = e => { if (e.key === "Enter") go(); };
-      $("#verifyCode").onclick = go;
-      $("#resend").onclick = () => sendCode(email);
-      $("#otherEmail").onclick = () => { step = "email"; showAccount(); };
-      setTimeout(() => inp.focus(), 50);
-    } else if (step === "nick") {
+    if (!nickname || editing) {
       $("#acctTitle").textContent = nickname ? "Change nickname" : "Pick a nickname";
       body.innerHTML = `
-        <p class="acct-state">This is the name other players see on leaderboards.</p>
+        <p>${nickname ? "Your times will show under the new name." : "Pick a name to put your times on the leaderboards and compare them with other players."}</p>
         <input id="nickInput" class="wide" maxlength="20" autocomplete="nickname" placeholder="e.g. MoonWalker" value="${esc(nickname || "")}" aria-label="Nickname">
         ${err}
-        <p class="note">3–20 letters, numbers, spaces, dots, dashes or underscores.</p>
+        <p class="note">3–20 letters, numbers, spaces, dots, dashes or underscores. Your nickname belongs to this browser: on another device you'd pick a new one. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
         <div class="acct-row"><button class="btn primary" id="saveNick">Save</button>
           ${nickname ? `<button class="btn" id="cancelNick">Cancel</button>` : ""}</div>`;
       const go = () => saveNick($("#nickInput").value.trim());
       $("#saveNick").onclick = go;
       $("#nickInput").onkeydown = e => { if (e.key === "Enter") go(); };
-      if (nickname) $("#cancelNick").onclick = () => { step = "in"; showAccount(); };
-      setTimeout(() => $("#nickInput").focus(), 50);
+      if (nickname) $("#cancelNick").onclick = () => { editing = false; showAccount(); };
+      setTimeout(() => $("#nickInput")?.focus(), 50);
     } else {
       $("#acctTitle").textContent = nickname;
       body.innerHTML = `
-        <p class="acct-state">Signed in as <span class="acct-email">${esc(user.email || "")}</span></p>
-        <p class="note" id="syncState">${syncText()}</p>
+        <p>Your times go on the leaderboards under this name. Find them with the trophy next to the puzzle name.</p>
         ${err}
-        <div class="acct-row">
-          <button class="btn" id="syncNow">Sync now</button>
-          <button class="btn" id="renameBtn">Change nickname</button>
-          <button class="btn" id="signOut">Sign out</button>
-        </div>
+        <div class="acct-row"><button class="btn" id="renameBtn">Change nickname</button></div>
         <div class="acct-danger">
-          <button class="link-btn" id="delAcct">Delete my account</button>
-          <p class="note" style="margin-top:4px">Removes your nickname, online progress and leaderboard times. Puzzles saved on this device stay here.</p>
+          <button class="link-btn" id="delAcct">Remove my nickname and times</button>
+          <p class="note" style="margin-top:4px">Takes your name and times off all leaderboards. Your puzzles on this device stay.</p>
         </div>`;
-      $("#syncNow").onclick = () => fullSync(true);
-      $("#renameBtn").onclick = () => { step = "nick"; showAccount(); };
-      $("#signOut").onclick = signOut;
-      $("#delAcct").onclick = deleteAccount;
+      $("#renameBtn").onclick = () => { editing = true; showAccount(); };
+      $("#delAcct").onclick = removeMe;
     }
   }
-  const busyBtn = (sel, on, label) => { const b = $(sel); if (b) { b.disabled = on; if (label) b.textContent = label; } };
-  const syncText = () => syncing ? "Syncing…" : lastSync ? `Your puzzles are saved online · last synced ${lastSync.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Your puzzles are saved online.";
   const plainError = e => {
     const m = (e && (e.message || e.error_description || e.msg)) || String(e);
+    if (/anonymous/i.test(m)) return "Leaderboards aren't switched on yet.";
     if (/rate|too many|security purposes/i.test(m)) return "Too many tries. Please wait a minute and try again.";
-    if (/expired|invalid|token/i.test(m)) return "That code didn't work. Check it, or ask for a new one.";
     if (/fetch|network|load failed/i.test(m)) return "Can't reach the server. Check your connection.";
     return m;
   };
-
-  async function sendCode(addr) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) return showAccount("Please enter a valid email address.");
-    if (Date.now() < resendAt) return showAccount(`Please wait ${Math.ceil((resendAt - Date.now()) / 1000)} seconds before asking for another code.`);
-    email = addr;
-    busyBtn("#sendCode", true, "Sending…");
-    const { error } = await sb.auth.signInWithOtp({ email: addr, options: { shouldCreateUser: true } });
-    if (error) { busyBtn("#sendCode", false, "Email me a code"); return showAccount(plainError(error)); }
-    resendAt = Date.now() + 60000;
-    step = "code"; showAccount();
-    game.toast("Code sent — check your email");
-  }
-  async function verifyCode(code) {
-    code = String(code).replace(/\D/g, "");
-    if (code.length !== CODE_DIGITS) return showAccount(`The code has ${CODE_DIGITS} digits.`);
-    busyBtn("#verifyCode", true, "Checking…");
-    const { data, error } = await sb.auth.verifyOtp({ email, token: code, type: "email" });
-    if (error || !data.session) { busyBtn("#verifyCode", false, "Sign in"); return showAccount(plainError(error || "That code didn't work.")); }
-    await signedIn(data.session.user);
+  async function ensureUser() {
+    if (user) return user;
+    const { data, error } = await sb.auth.signInAnonymously();
+    if (error) throw error;
+    return (user = data.user);
   }
   async function saveNick(name) {
     if (!NICK_RE.test(name)) return showAccount("Use 3–20 letters, numbers, spaces, dots, dashes or underscores, not starting or ending with a space.");
-    busyBtn("#saveNick", true, "Saving…");
-    const { error } = nickname
-      ? await sb.from("profiles").update({ nickname: name }).eq("id", user.id)
-      : await sb.from("profiles").insert({ id: user.id, nickname: name });
-    if (error) {
-      busyBtn("#saveNick", false, "Save");
-      return showAccount(error.code === "23505" ? `“${name}” is taken. Try another.` : plainError(error));
+    if (name === nickname) { editing = false; return showAccount(); }
+    const b = $("#saveNick"); b.disabled = true; b.textContent = "Saving…";
+    try {
+      await ensureUser();
+      const { error } = nickname
+        ? await sb.from("profiles").update({ nickname: name }).eq("id", user.id)
+        : await sb.from("profiles").insert({ id: user.id, nickname: name });
+      if (error) throw error;
+    } catch (e) {
+      return showAccount(e.code === "23505" ? `“${name}” is taken. Try another.` : plainError(e));
     }
     const first = !nickname;
-    nickname = name; step = "in"; refreshIcon(); showAccount();
+    nickname = name; editing = false; refreshIcon(); showAccount();
     game.toast(first ? `Welcome, ${name}!` : "Nickname changed");
-    if (first) fullSync();
+    if (first) postEarlierSolves();
   }
-  async function signOut() {
-    await flush();
-    await sb.auth.signOut();
-    user = null; nickname = null; step = "email"; refreshIcon(); showAccount();
-    game.toast("Signed out — your puzzles stay on this device");
-  }
-  async function deleteAccount() {
-    if (!confirm("Delete your account? Your nickname, online progress and leaderboard times will be removed for good. Puzzles saved on this device stay here.")) return;
+  async function removeMe() {
+    if (!confirm("Remove your nickname and all your times from the leaderboards? This can't be undone. Your puzzles on this device stay.")) return;
     const { error } = await sb.rpc("delete_my_account");
     if (error) return showAccount(plainError(error));
     await sb.auth.signOut().catch(() => {});
-    user = null; nickname = null; step = "email"; refreshIcon(); showAccount();
-    game.toast("Your account was deleted");
+    localStorage.removeItem(POSTED); posted = {};
+    user = null; nickname = null; refreshIcon(); showAccount();
+    game.toast("Your nickname and times were removed");
   }
-
-  /* ---------- signed-in state ---------- */
   function refreshIcon() {
     const b = $("#icon-acct");
-    b.classList.toggle("on", !!(user && nickname));
-    b.title = user && nickname ? `Signed in as ${nickname}` : "Sign in";
+    b.classList.toggle("on", !!nickname);
+    b.title = nickname ? `Playing as ${nickname}` : "Pick a nickname";
   }
-  async function signedIn(u) {
-    user = u;
-    const { data } = await sb.from("profiles").select("nickname").eq("id", u.id).maybeSingle();
-    nickname = data ? data.nickname : null;
+  sb.auth.getSession().then(async ({ data }) => {
+    if (!data || !data.session) return;
+    user = data.session.user;
+    const { data: p } = await sb.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
+    nickname = p ? p.nickname : null;
     refreshIcon();
     if (acctDlg.open) showAccount();
-    if (nickname) fullSync();
-  }
-  sb.auth.getSession().then(({ data }) => { if (data && data.session) signedIn(data.session.user); });
-  sb.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") { user = null; nickname = null; refreshIcon(); }
+    if (nickname) postEarlierSolves();
   });
 
-  /* ---------- sync ----------
-     Each opened puzzle is one row in "progress". On sign-in the cloud copy and this device's copy
-     are merged (best times kept, newest progress wins) and anything newer here is uploaded.
-     Later changes upload within a few seconds (the game saves every few seconds while you play,
-     so this must not wait for a quiet moment), and right away when you solve a puzzle. */
-  const pending = new Set();
-  let flushTimer = 0;
-  const row = r => ({ user_id: user.id, id: r.id, data: r, updated_at: new Date(r.updatedAt || Date.now()).toISOString() });
+  /* ---------- posting times ----------
+     A time is posted when you solve a puzzle. Puzzles solved before you picked a nickname,
+     or while offline, are posted the next time the page loads. The database keeps only your best. */
+  let posted = {};
+  try { posted = JSON.parse(localStorage.getItem(POSTED)) || {}; } catch {}
+  const markPosted = (code, time) => { posted[code] = Math.min(posted[code] ?? Infinity, time); localStorage.setItem(POSTED, JSON.stringify(posted)); };
   const scoreRow = (r, time, hints) => ({ user_id: user.id, code: r.code, size: r.size, level: r.level, num: r.num,
     best_time: Math.max(2, time), best_hints: hints, clean_time: hints ? null : Math.max(2, time) });
-  async function upsertChunks(table, rows, onConflict) {
-    for (let i = 0; i < rows.length; i += 200) {
-      const { error } = await sb.from(table).upsert(rows.slice(i, i + 200), { onConflict });
-      if (error) throw error;
+  async function postEarlierSolves() {
+    const todo = Object.values(game.records).filter(r => r.best != null && r.code && !(posted[r.code] <= r.best));
+    for (let i = 0; i < todo.length; i += 200) {
+      const chunk = todo.slice(i, i + 200);
+      const { error } = await sb.from("scores").upsert(chunk.map(r => scoreRow(r, r.best, r.hints || 0)), { onConflict: "code,user_id" });
+      if (error) { console.warn("Posting earlier times failed:", error); return; }
+      chunk.forEach(r => markPosted(r.code, r.best));
     }
   }
-  async function fullSync(manual) {
-    if (!user || !nickname || syncing) return;
-    syncing = true; if (acctDlg.open && step === "in") $("#syncState").textContent = syncText();
-    try {
-      const all = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await sb.from("progress").select("id,data").range(from, from + 999);
-        if (error) throw error;
-        all.push(...data);
-        if (data.length < 1000) break;
-      }
-      const cloud = new Map(all.map(x => [x.id, JSON.stringify(x.data)]));
-      game.merge(all.map(x => x.data));
-      const local = Object.values(game.records);
-      await upsertChunks("progress", local.filter(r => cloud.get(r.id) !== JSON.stringify(r)).map(row), "user_id,id");
-      // Puzzles solved before signing in (or on another device) go on the leaderboards too.
-      await upsertChunks("scores", local.filter(r => r.best != null && r.code).map(r => scoreRow(r, r.best, r.hints || 0)), "code,user_id");
-      lastSync = new Date();
-      if (manual) game.toast("Synced");
-    } catch (e) {
-      console.warn("Sync failed:", e);
-      if (manual) game.toast("Couldn't sync — try again later");
-    } finally {
-      syncing = false;
-      if (acctDlg.open && step === "in") $("#syncState").textContent = syncText();
-    }
-  }
-  async function flush() {
-    clearTimeout(flushTimer); flushTimer = 0;
-    if (!user || !nickname || !pending.size) return;
-    const rows = [...pending].map(id => game.records[id]).filter(Boolean).map(row);
-    pending.clear();
-    try { await upsertChunks("progress", rows, "user_id,id"); lastSync = new Date(); }
-    catch (e) { rows.forEach(r => pending.add(r.id)); console.warn("Upload failed:", e); }
-  }
-  game.onSave(r => {
-    if (!user || !nickname) return;
-    pending.add(r.id);
-    if (!flushTimer) flushTimer = setTimeout(flush, 8000);
-  });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
-  window.addEventListener("online", () => { flush(); });
-
-  /* ---------- leaderboards ---------- */
   game.onWin(async ({ record, time, hints }) => {
     const box = $("#winBoard");
-    if (!user || !nickname) {
-      box.innerHTML = `<button class="link-btn" id="winSignIn">${user ? "Pick a nickname" : "Sign in"} to post your time</button> · <button class="link-btn" id="winLb">Leaderboard</button>`;
-      $("#winSignIn").onclick = () => { $("#winDlg").close(); showAccount(); acctDlg.showModal(); };
+    if (!nickname) {
+      box.innerHTML = `<button class="link-btn" id="winNick">Pick a nickname to post your time</button> · <button class="link-btn" id="winLb">Leaderboard</button>`;
+      $("#winNick").onclick = () => { $("#winDlg").close(); openAccount(); };
       $("#winLb").onclick = () => openBoard(record);
       return;
     }
     box.textContent = "Posting your time…";
     try {
-      pending.add(record.id); await flush();
       const { error } = await sb.from("scores").upsert(scoreRow(record, time, hints), { onConflict: "code,user_id" });
       if (error) throw error;
+      markPosted(record.code, time);
       const mode = hints ? "any" : "clean";
       const { rank, total } = await myRank(record.code, mode);
       box.innerHTML = `${rank ? `#${rank} of ${total} ${mode === "clean" ? "without hints" : "on this puzzle"}` : "Time posted"} · <button class="link-btn" id="winLb">Leaderboard</button>`;
       $("#winLb").onclick = () => openBoard(record, mode);
     } catch (e) {
       console.warn("Posting score failed:", e);
-      box.innerHTML = `Couldn't post your time · <button class="link-btn" id="winLb">Leaderboard</button>`;
+      box.innerHTML = `Couldn't post your time, it will be tried again later · <button class="link-btn" id="winLb">Leaderboard</button>`;
       $("#winLb").onclick = () => openBoard(record);
     }
   });
+
+  /* ---------- leaderboards ---------- */
   const timeCol = mode => mode === "clean" ? "clean_time" : "best_time";
   async function myRank(code, mode) {
     const col = timeCol(mode);
-    const mine = await sb.from("scores").select(col).eq("code", code).eq("user_id", user.id).maybeSingle();
     let q = sb.from("scores").select("user_id", { count: "exact", head: true }).eq("code", code);
     if (mode === "clean") q = q.not("clean_time", "is", null);
     const all = await q;
+    if (!user) return { rank: 0, total: all.count || 0 };
+    const mine = await sb.from("scores").select(col).eq("code", code).eq("user_id", user.id).maybeSingle();
     if (!mine.data || mine.data[col] == null) return { rank: 0, total: all.count || 0 };
     const better = await sb.from("scores").select("user_id", { count: "exact", head: true }).eq("code", code).lt(col, mine.data[col]);
     return { rank: (better.count || 0) + 1, total: all.count || 0 };
@@ -331,7 +225,8 @@ function main(createClient) {
     document.querySelectorAll("#lbMode .chip").forEach(c => c.classList.toggle("on", c.dataset.m === lbMode));
     const list = $("#lbList"), note = $("#lbNote"), col = timeCol(lbMode), rec = lbRecord;
     list.innerHTML = `<li class="gap">Loading…</li>`; note.textContent = "";
-    let q = sb.from("scores").select(`user_id,best_time,best_hints,clean_time,profiles(nickname)`, { count: "exact" }).eq("code", rec.code);
+    const cols = "user_id,best_time,best_hints,clean_time,profiles(nickname)";
+    let q = sb.from("scores").select(cols, { count: "exact" }).eq("code", rec.code);
     if (lbMode === "clean") q = q.not("clean_time", "is", null);
     const { data, error, count } = await q.order(col, { ascending: true }).order("updated_at", { ascending: true }).limit(20);
     if (rec !== lbRecord) return;   // switched puzzle meanwhile
@@ -340,17 +235,18 @@ function main(createClient) {
       <span>${esc(s.profiles ? s.profiles.nickname : "?")}${lbMode === "any" && s.best_hints ? ` <span class="h">${s.best_hints} hint${s.best_hints > 1 ? "s" : ""}</span>` : ""}</span>
       <span class="tm">${game.fmt(s[col])}</span></li>`;
     let html = data.map((s, k) => line(k + 1, s)).join("");
-    if (user && !data.some(s => s.user_id === user.id)) {
+    if (user && nickname && !data.some(s => s.user_id === user.id)) {
       const { rank } = await myRank(rec.code, lbMode);
       if (rank) {
-        const mine = await sb.from("scores").select(`user_id,best_time,best_hints,clean_time,profiles(nickname)`).eq("code", rec.code).eq("user_id", user.id).maybeSingle();
+        const mine = await sb.from("scores").select(cols).eq("code", rec.code).eq("user_id", user.id).maybeSingle();
         if (mine.data) html += `<li class="gap">…</li>` + line(rank, mine.data);
       }
     }
     list.innerHTML = html || `<li class="gap">No ${lbMode === "clean" ? "hint-free " : ""}solves yet. Be the first!</li>`;
-    note.textContent = !user ? "Sign in to post your times." :
-      !nickname ? "Pick a nickname to post your times." :
-      `${count || 0} player${count === 1 ? "" : "s"} ${lbMode === "clean" ? "solved it without hints" : "solved it"}.`;
+    note.innerHTML = nickname
+      ? `${count || 0} player${count === 1 ? "" : "s"} ${lbMode === "clean" ? "solved it without hints" : "solved it"}.`
+      : `<button class="link-btn" id="lbNick">Pick a nickname</button> to post your times.`;
+    if (!nickname) $("#lbNick").onclick = () => { lbDlg.close(); openAccount(); };
   }
 
   refreshIcon();
