@@ -59,6 +59,12 @@ main{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:c
 .board-wrap[data-size="8"]{--g:3px;--pad:10px;--rad:8px;--mk:17px;--mki:8.5px;width:min(94vw,470px)}
 .board-wrap[data-size="10"]{--g:3px;--pad:8px;--rad:6px;--mk:min(15px,4vw);--mki:min(7.5px,2vw);width:min(95vw,500px);border-radius:18px}
 #board,#marks{position:absolute;inset:var(--pad)}
+.board-wrap.coords{--pad:22px}
+.board-wrap[data-size="10"].coords{--pad:19px}
+#coords{display:none}
+.board-wrap.coords #coords{display:block}
+#coords span{position:absolute;width:var(--pad);height:var(--pad);display:grid;place-items:center;transform:translate(-50%,-50%);
+  font-size:11px;font-weight:800;color:var(--muted);pointer-events:none}
 #board{display:grid;grid-template-columns:repeat(var(--n),1fr);grid-template-rows:repeat(var(--n),1fr);gap:var(--g)}
 #marks{pointer-events:none}
 .cell{border:0;padding:0;border-radius:var(--rad);background:var(--cell);box-shadow:inset 0 0 0 1.5px var(--line);display:grid;place-items:center;cursor:pointer;touch-action:manipulation;transition:background .15s,box-shadow .15s}
@@ -194,6 +200,7 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
   <div class="board-wrap" id="wrap">
     <div id="board"></div>
     <div id="marks"></div>
+    <div id="coords" aria-hidden="true"></div>
   </div>
   <div class="explain" id="explain" hidden aria-live="polite"></div>
   <div class="tools">
@@ -223,7 +230,7 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
     <li><span class="ic"><b>=</b></span><span>Cells joined by <b>=</b> hold the same symbol.</span></li>
     <li><span class="ic"><b>×</b></span><span>Cells joined by <b>×</b> hold opposite symbols.</span></li>
   </ul>
-  <p style="color:var(--muted);font-size:14px;margin:0">Tap a cell to cycle empty → star → crescent. Right-click cycles backwards. Every puzzle has exactly one solution and can be solved by logic alone. Mistakes that break a rule are outlined in orange. Stuck? Hint offers a short hint (it places a piece) or a long hint (it explains the next step).</p>
+  <p style="color:var(--muted);font-size:14px;margin:0">Tap a cell to cycle empty → star → crescent. Right-click cycles backwards. Every puzzle has exactly one solution and can be solved by logic alone. Mistakes that break a rule are outlined in orange. Stuck? Hint offers a short hint (it places a piece) or a long hint (it explains the next step, naming cells like C4: row C from the top, column 4 from the left).</p>
   <div class="dlg-actions"><button class="btn primary" onclick="helpDlg.close()">Let's play</button></div>
 </dialog>
 
@@ -428,13 +435,16 @@ function solve(giv, edg, tier) {
 
 // How hard a puzzle feels: solve it like a person (simple steps whenever possible) and count
 // how often a harder technique is needed. One harder step is used at a time, then back to simple ones.
+// rounds: waves of simple steps (each wave places everything that is simple to see at that moment).
 function grade(giv, edg) {
   const g = giv.slice();
-  let lineUses = 0, trialUses = 0;
+  let rounds = 0, lineUses = 0, trialUses = 0;
   for (;;) {
-    if (!propagate(g, edg, TIER_BASIC)) return null;
-    if (!g.includes(EMPTY)) return { lineUses, trialUses };
-    let d = stepLine(g, edg);
+    let d = stepBasic(g, edg);
+    if (d.conflict) return null;
+    if (d.size) { for (const [i, v] of d) g[i] = v; rounds++; continue; }
+    if (!g.includes(EMPTY)) return { rounds, lineUses, trialUses };
+    d = stepLine(g, edg);
     if (d.conflict) return null;
     if (d.size) { const [i, v] = d.entries().next().value; g[i] = v; lineUses++; continue; }
     d = stepTrial(g, edg);
@@ -473,33 +483,41 @@ function genSolution() {
    needs:       the puzzle must NOT be solvable without that tier
    extraGivens / extraSigns: clues added back after trimming to the minimum,
                 as a fraction of the cell count, so they scale with grid size.
-   minLine / minTrial (per grid size): the puzzle must need at least this many
-                whole-row steps / "what if" steps when solved the human way (see grade()).
+   band:        keeps levels from overlapping. When solved the human way (see grade()), the
+                puzzle's `by` count must lie within [min, max] for its grid size:
+                rounds = waves of simple steps, lineUses = whole-row steps, trialUses = "what if" steps.
+                Bands were set from measured spreads, roughly at the neighbouring levels' middles.
    The key is part of each numbered puzzle's seed, so keys must never be renamed. */
+const band = (by, min, max) => ({ by, min, max });
 const LEVELS = {
   beginner: { label: "Beginner", tier: TIER_BASIC, needs: false, extraGivens: 0.17, extraSigns: 0.08,
+              band: band("rounds", { 6: 0, 8: 0, 10: 0 }, { 6: 8, 8: 11, 10: 15 }),
               blurb: "Lots of clues, simple steps" },
   easy:     { label: "Easy",     tier: TIER_BASIC, needs: false, extraGivens: 0.08, extraSigns: 0.03,
+              band: band("rounds", { 6: 6, 8: 8, 10: 12 }, { 6: 12, 8: 18, 10: 25 }),
               blurb: "Simple steps, a few extra clues" },
   medium:   { label: "Medium",   tier: TIER_BASIC, needs: false, extraGivens: 0, extraSigns: 0,
+              band: band("rounds", { 6: 10, 8: 15, 10: 21 }, { 6: 99, 8: 99, 10: 99 }),
               blurb: "Simple steps, bare minimum of clues" },
   hard:     { label: "Hard",     tier: TIER_LINE,  needs: true,  extraGivens: 0, extraSigns: 0,
+              band: band("lineUses", { 6: 2, 8: 4, 10: 9 }, { 6: 6, 8: 10, 10: 16 }),
               blurb: "Think about whole rows and columns" },
   veryhard: { label: "Very Hard", tier: TIER_LINE, needs: true,  extraGivens: 0, extraSigns: 0,
-              minLine: { 6: 7, 8: 11, 10: 16 },
+              band: band("lineUses", { 6: 8, 8: 12, 10: 18 }, { 6: 99, 8: 99, 10: 99 }),
               blurb: "Whole-row thinking again and again" },
   expert:   { label: "Expert",   tier: TIER_TRIAL, needs: true,  extraGivens: 0, extraSigns: 0,
+              band: band("trialUses", { 6: 1, 8: 1, 10: 3 }, { 6: 2, 8: 4, 10: 9 }),
               blurb: "Needs “what if” reasoning" },
   ultra:    { label: "Ultra",    tier: TIER_TRIAL, needs: true,  extraGivens: 0, extraSigns: 0,
-              minTrial: { 6: 3, 8: 5, 10: 10 },
+              band: band("trialUses", { 6: 3, 8: 6, 10: 11 }, { 6: 99, 8: 99, 10: 99 }),
               blurb: "Several “what if” steps" },
 };
 const LEVEL_KEYS = Object.keys(LEVELS);
 
 function generate(diff) {
   const L = LEVELS[diff] || LEVELS.easy;
-  const graded = L.minLine || L.minTrial;
-  const maxAttempts = graded ? 25 : 80;          // graded levels: each try is costlier, and most pass
+  // Ultra rarely fails its band by much, and its tries are the costliest: fewer of them.
+  const maxAttempts = diff === "ultra" && N > 6 ? 30 : 80;   // big Ultra tries are costly
   let fallback = null, best = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const sol = genSolution();
@@ -521,14 +539,15 @@ function generate(diff) {
     const balanced = nGiv >= 2 && nGiv <= NN * 0.3;
     const needsTier = !L.needs || !solve(giv, edg, L.tier - 1);
     if (needsTier) fallback = { giv, edg, sol };
-    let enough = true;
-    if (graded && needsTier && balanced) {
-      const gr = grade(giv, edg);
-      const score = L.minTrial ? gr.trialUses : gr.lineUses;
-      enough = score >= (L.minTrial || L.minLine)[N];
-      if (!best || score > best.score) best = { score, p: { giv, edg, sol } };
-    }
-    if (balanced && needsTier && enough) return { giv, edg, sol };
+    if (!balanced || !needsTier) continue;
+    // Within the level's band? (grade() uses no randomness, so puzzles that were already
+    // inside their band keep their numbers.) Otherwise remember the closest one.
+    const gr = grade(giv, edg);
+    if (!gr) continue;
+    const score = gr[L.band.by];
+    const miss = Math.max(0, L.band.min[N] - score, score - L.band.max[N]);
+    if (!miss) return { giv, edg, sol };
+    if (!best || miss < best.miss) best = { miss, p: { giv, edg, sol } };
   }
   return (best && best.p) || fallback || generate("medium");
 }
@@ -686,10 +705,14 @@ function switchTo(size, level) {
 const board = $("#board"), marks = $("#marks"), wrap = $("#wrap");
 function buildCells() {
   board.innerHTML = ""; cellEls.length = 0;
+  const at = k => `calc(var(--pad) + (100% - 2 * var(--pad)) * ${(k + 0.5) / N})`;
+  $("#coords").innerHTML = [...Array(N).keys()].map(k =>
+    `<span style="left:calc(var(--pad) / 2);top:${at(k)}">${String.fromCharCode(65 + k)}</span>` +
+    `<span style="top:calc(var(--pad) / 2);left:${at(k)}">${k + 1}</span>`).join("");
   for (let i = 0; i < NN; i++) {
     const b = document.createElement("button");
     b.className = "cell"; b.dataset.i = i;
-    b.setAttribute("aria-label", `Row ${((i / N) | 0) + 1}, column ${(i % N) + 1}`);
+    b.setAttribute("aria-label", `Row ${String.fromCharCode(65 + ((i / N) | 0))}, column ${(i % N) + 1}`);
     b.addEventListener("click", () => play(i, 1));
     b.addEventListener("contextmenu", e => { e.preventDefault(); play(i, -1); });
     board.appendChild(b); cellEls.push(b);
@@ -704,6 +727,10 @@ function buildBoard() {
   wrap.dataset.size = N; wrap.style.setProperty("--n", N);
   marks.innerHTML = ""; markEls.clear(); shown = new Array(NN).fill(null);
   wrap.classList.remove("won");
+  // Cells are reused between puzzles: drop leftover effects (hint glow, pop, win ripple),
+  // or they would replay on the new board for a moment.
+  clearTimeout(errTimer);
+  cellEls.forEach(el => { el.classList.remove("hinted", "pop", "err"); el.style.animationDelay = ""; });
   wrap.classList.add("no-anim");               // a new board appears at once, without fading cells
   requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.remove("no-anim")));
   S.edg.forEach((t, e) => {
@@ -866,8 +893,10 @@ function flash(i) { const el = cellEls[i]; el.classList.remove("hinted"); void e
    follow the rules while remembering why each cell got filled, and keep only the steps
    that actually lead to the broken rule. */
 const symName = (v, plural) => (v === SUN ? "star" : "crescent") + (plural ? "s" : "");
-const lineName = li => li < N ? `row ${li + 1}` : `column ${li - N + 1}`;
-const cellName = i => `row ${((i / N) | 0) + 1}, col ${(i % N) + 1}`;
+// Rows are lettered A, B, C… from the top; columns numbered 1, 2, 3… from the left. A cell is "C4".
+const rowLetter = r => String.fromCharCode(65 + r);
+const lineName = li => li < N ? `row ${rowLetter(li)}` : `column ${li - N + 1}`;
+const cellName = i => `${rowLetter((i / N) | 0)}${(i % N) + 1}`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const RULE_TAG = { pair: "No three in a row", gap: "No three in a row", count: "Half stars, half crescents",
                    eq: "= sign", x: "× sign", line: "Whole-row thinking", trial: "What if…" };
@@ -1032,9 +1061,9 @@ function breakText(b, g, now = false) {
 function chainHTML(r, intro) {
   const s = symName(1 - r.assumed), o = symName(r.assumed);
   const steps = r.steps.map(st => `<li>${cap(cellName(st.i))} must be a ${symName(st.v)}: ${stepText(st)}.</li>`).join("");
-  return `<p>${intro} Suppose this cell (marked <b>?</b>) were a <b>${o}</b>. Then:</p>` +
+  return `<p>${intro} Suppose ${cellName(r.cell)} (marked <b>?</b>) were a <b>${o}</b>. Then:</p>` +
     (steps ? `<ol>${steps}</ol>` : "") +
-    `<p class="bad">${breakText(r.bad, r.g)}</p><p>That breaks a rule, so the guess was wrong: this cell must be a <b>${s}</b>.</p>`;
+    `<p class="bad">${breakText(r.bad, r.g)}</p><p>That breaks a rule, so the guess was wrong: ${cellName(r.cell)} must be a <b>${s}</b>.</p>`;
 }
 
 /* ----- choosing what to explain ----- */
@@ -1057,7 +1086,7 @@ function explainNext() {
     const order = ["pair", "gap", "eq", "x", "count"];
     const best = order.map(r => ds.filter(d => d.rule === r)).find(a => a.length);
     const d = best[rand(best.length)];
-    return { kind: "place", i: d.i, v: d.v, title: `This cell must be a ${symName(d.v)}`, tag: RULE_TAG[d.rule],
+    return { kind: "place", i: d.i, v: d.v, title: `${cellName(d.i)} must be a ${symName(d.v)}`, tag: RULE_TAG[d.rule],
       html: `<p>${directText(d)}</p>`, from: d.from, edges: d.edges || [] };
   }
   // 2. Look at a whole row or column.
@@ -1068,10 +1097,10 @@ function explainNext() {
       const r = refute(g, edg, d.i, 1 - d.v, d.line);
       if (r && (!best || chainCost(r) < chainCost(best))) { best = r; bestD = d; }
     }
-    if (best) return { kind: "place", i: bestD.i, v: bestD.v, title: `This cell must be a ${symName(bestD.v)}`, tag: RULE_TAG.line,
+    if (best) return { kind: "place", i: bestD.i, v: bestD.v, title: `${cellName(bestD.i)} must be a ${symName(bestD.v)}`, tag: RULE_TAG.line,
       html: chainHTML(best, `Look at ${lineName(bestD.line)}.`), chain: best, edges: LINES[bestD.line].edges.filter(e => edg[e]) };
     const d = lds[0];
-    return { kind: "place", i: d.i, v: d.v, title: `This cell must be a ${symName(d.v)}`, tag: RULE_TAG.line,
+    return { kind: "place", i: d.i, v: d.v, title: `${cellName(d.i)} must be a ${symName(d.v)}`, tag: RULE_TAG.line,
       html: `<p>Look at ${lineName(d.line)}. Try every way to fill its empty cells with ${HALF} stars and ${HALF} crescents that avoids three in a row and keeps its signs. In all of them, this cell is a <b>${symName(d.v)}</b>.</p>`,
       from: d.from, edges: d.edges };
   }
@@ -1082,7 +1111,7 @@ function explainNext() {
     const r = refute(g, edg, i, 1 - S.sol[i]);
     if (r && (!best || chainCost(r) < chainCost(best))) best = r;
   }
-  if (best) return { kind: "place", i: best.cell, v: 1 - best.assumed, title: `This cell must be a ${symName(1 - best.assumed)}`, tag: RULE_TAG.trial,
+  if (best) return { kind: "place", i: best.cell, v: 1 - best.assumed, title: `${cellName(best.cell)} must be a ${symName(1 - best.assumed)}`, tag: RULE_TAG.trial,
     html: chainHTML(best, "No simple step is left, so try a “what if”."), chain: best };
   return null;
 }
@@ -1092,6 +1121,7 @@ let explained = null;
 function clearExplain() {
   explained = null;
   $("#explain").hidden = true;
+  wrap.classList.remove("coords");
   cellEls.forEach(el => {
     el.classList.remove("hl-target", "hl-from", "hl-bad", "hl-chain");
     el.querySelectorAll(".ghost,.stepn").forEach(x => x.remove());
@@ -1109,6 +1139,7 @@ function longHint() {
   const ex = explainNext();
   if (!ex) return shortHint();
   explained = ex;
+  wrap.classList.add("coords");
   if (ex.kind !== "error") { S.hints++; save(); }
   (ex.from || []).forEach(i => cellEls[i].classList.add("hl-from"));
   (ex.bad || []).forEach(i => cellEls[i].classList.add("hl-bad"));
@@ -1300,7 +1331,7 @@ if (!(location.hash.length > 1 && openFromText(location.hash))) {
   else openPuzzle(6, "easy", nextNumber(6, "easy"));
 }
 if (!localStorage.getItem(STORE + "-seen")) { localStorage.setItem(STORE + "-seen", "1"); helpDlg.showModal(); }
-window.__solluna = { grade, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
+window.__solluna = { grade, stepBasic, stepLine, stepTrial, propagate, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
 })();
 </script>
 </body>
