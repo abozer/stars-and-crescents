@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stars &amp; Crescents — endless logic puzzle</title>
-<meta name="claude:search" content="An endless logic puzzle game: fill a square grid with stars and crescents so each row and column holds half of each, with no three alike in a row and = or × marks between cells. Choose 6×6, 8×8 or 10×10 grids and seven difficulty levels, get hints, track your times and share numbered puzzles. Clean card-style board with light and dark themes, in the binary puzzle family (Takuzu, Binairo).">
+<meta name="claude:search" content="An endless logic puzzle game: fill a square grid with stars and crescents so each row and column holds half of each, with no three alike in a row and = or × marks between cells. Choose 6×6, 8×8 or 10×10 grids and seven difficulty levels, play three daily puzzles that build a streak, get hints, pause, undo and redo, track your times and share numbered puzzles. Clean card-style board with light and dark themes, in the binary puzzle family (Takuzu, Binairo).">
 <style>
 :root{
   --bg:#f6f1ea;--card:#fffdf9;--ink:#2b2622;--muted:#8a8178;--line:#e7ded3;
@@ -39,20 +39,28 @@ header{width:100%;max-width:520px;display:flex;justify-content:space-between;ali
 .icon-btn:hover{background:var(--btn-hover)}
 .icon-btn svg{width:20px;height:20px}
 .hdr-right{display:flex;gap:10px}
+@media (max-width:380px){header{padding:14px 12px 6px}.hdr-right{gap:6px}.icon-btn{width:36px;height:36px}.logo{font-size:19px;gap:6px}.logo svg{width:20px;height:20px}}
 
 main{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:center;padding:8px 16px 32px}
 .seg{display:flex;background:var(--btn);border-radius:999px;padding:4px;box-shadow:var(--shadow);margin:8px 0 14px}
 .seg button{border:0;background:transparent;padding:8px clamp(9px,2.6vw,16px);border-radius:999px;cursor:pointer;font-weight:700;font-size:14px;color:var(--muted)}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
-#sizes{margin:6px 0 8px}
+.toprow{display:flex;gap:8px;align-items:center;margin:6px 0 8px}
+#sizes{margin:0}
 #sizes button{padding:6px 16px;font-size:13px}
-#sizes + #diff{margin-top:0}
+.toprow + #diff{margin-top:0}
+.pill{position:relative;display:flex;align-items:center;gap:6px;border:0;background:var(--btn);box-shadow:var(--shadow);border-radius:999px;padding:10px 15px;font-weight:700;font-size:13px;color:var(--muted);cursor:pointer}
+.pill:hover{background:var(--btn-hover)}
+.pill svg{width:16px;height:16px;color:var(--ink)}
+.pill.on{background:var(--accent);color:var(--accent-ink)}
+.pill.on svg{color:var(--accent-ink)}
+.pill.due::after{content:"";position:absolute;top:6px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--sun)}
 #diff{flex-wrap:wrap;justify-content:center;border-radius:22px;max-width:100%}
 .board-wrap.no-anim .cell,.board-wrap.no-anim .mark{transition:none!important}
 .board-wrap.loading::after{content:"Making a puzzle…";position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;z-index:4;
   background:color-mix(in srgb,var(--card) 75%,transparent);color:var(--muted);font-weight:700;font-size:15px}
 .win-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
-.status{display:flex;align-items:center;gap:14px;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}
+.status{display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}
 .blurb{font-size:13px;color:var(--muted);font-weight:600;margin:2px 0 12px;min-height:1em}
 .status .sub{font-size:13px;color:var(--muted);font-weight:600}
 
@@ -86,8 +94,8 @@ main{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:c
 .board-wrap.won .cell{animation:wave .6s ease-in-out both}
 @keyframes wave{0%,100%{transform:scale(1)}45%{transform:scale(.86)}}
 
-.tools{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap;justify-content:center}
-.tool{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:var(--btn);box-shadow:var(--shadow);border-radius:16px;padding:10px 0 8px;width:clamp(58px,16.5vw,72px);cursor:pointer;font-size:12px;font-weight:700;color:var(--muted)}
+.tools{display:flex;gap:clamp(5px,1.6vw,8px);margin-top:18px;flex-wrap:wrap;justify-content:center}
+.tool{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:var(--btn);box-shadow:var(--shadow);border-radius:16px;padding:10px 0 8px;width:clamp(48px,13.4vw,72px);cursor:pointer;font-size:12px;font-weight:700;color:var(--muted)}
 .tool:hover{background:var(--btn-hover)}
 .tool svg{width:20px;height:20px;color:var(--ink)}
 .tool.primary{background:var(--accent);color:var(--accent-ink)}
@@ -174,6 +182,38 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
 .toast{z-index:10;position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .loading #board{opacity:.4}
+.status .icon-btn.sm{width:36px;height:36px;margin-left:-8px}
+.status .icon-btn.sm[hidden]{display:none}
+.cover{position:absolute;inset:0;z-index:6;border:0;border-radius:inherit;background:var(--card);color:var(--ink);display:grid;place-content:center;justify-items:center;gap:4px;cursor:pointer}
+.cover[hidden]{display:none}
+.cover svg{width:44px;height:44px;margin-bottom:6px}
+.cover b{font-size:20px}
+.cover span{font-size:14px;color:var(--muted);font-weight:600}
+.tool:disabled{opacity:.45;cursor:default}
+.tool:disabled:hover{background:var(--btn)}
+.streak{display:flex;align-items:center;gap:18px;background:var(--given);border-radius:16px;padding:12px 16px;margin:2px 0 6px}
+.streak .n{display:flex;flex-direction:column;line-height:1.15}
+.streak .n b{font-size:26px;font-variant-numeric:tabular-nums}
+.streak .n span{font-size:12px;color:var(--muted);font-weight:700}
+.week{display:flex;gap:5px;margin-left:auto}
+.week i{display:flex;flex-direction:column;align-items:center;gap:3px;font-style:normal;font-size:10.5px;font-weight:700;color:var(--muted)}
+.week i::before{content:"";width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--muted) 55%,transparent)}
+.week i.done::before{background:var(--sun);box-shadow:none}
+.week i.today{color:var(--ink)}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.setrow small{display:block;color:var(--muted);font-size:13px;font-weight:500;margin-top:2px;line-height:1.4}
+.setrow .seg{margin:0;box-shadow:none;background:var(--given)}
+.switch{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;border-radius:999px;padding:0;box-shadow:none;cursor:pointer;position:relative;
+  background:color-mix(in srgb,var(--muted) 45%,transparent);transition:background .2s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.switch:checked{background:#2fb36d}
+.switch:checked::after{transform:translateX(18px)}
+/* Less motion when the device asks for it: no popping, rippling, pulsing or sliding. */
+@media (prefers-reduced-motion: reduce){
+  body,.cell,.mark,.toast,.switch,.switch::after{transition:none}
+  .cell.pop svg,.board-wrap.won .cell,.cell.hl-target{animation:none}
+  .toast{transform:translate(-50%,0)}
+}
 </style>
 </head>
 <body>
@@ -186,22 +226,26 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
     <button class="icon-btn" id="helpBtn" title="How to play" aria-label="How to play">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.9"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg>
     </button>
-    <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
+    <button class="icon-btn" id="setBtn" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
     </button>
   </div>
 </header>
 
 <main>
-  <div class="seg" id="sizes" aria-label="Grid size"></div>
+  <div class="toprow">
+    <div class="seg" id="sizes" aria-label="Grid size"></div>
+    <button class="pill" id="dailyBtn" title="Today's puzzles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Daily</button>
+  </div>
   <div class="seg" id="diff" aria-label="Difficulty">
   </div>
-  <div class="status"><span id="timer">0:00</span><span class="sub" id="pnum"></span></div>
+  <div class="status"><button class="icon-btn sm" id="pauseBtn" title="Pause (P)" aria-label="Pause"></button><span id="timer">0:00</span><span class="sub" id="pnum"></span></div>
   <div class="blurb" id="blurb"></div>
   <div class="board-wrap" id="wrap">
     <div id="board"></div>
     <div id="marks"></div>
     <div id="coords" aria-hidden="true"></div>
+    <button class="cover" id="pauseCover" hidden><span id="coverIcon"></span><b>Paused</b><span>Tap to resume</span></button>
   </div>
   <div class="explain" id="explain" hidden aria-live="polite"></div>
   <div class="tools">
@@ -212,8 +256,10 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
     <div class="hint-menu" id="hintMenu" hidden>
       <button data-hint="short"><b>Short hint</b><span>Place one correct piece</span></button>
       <button data-hint="long"><b>Long hint</b><span>Show the next step and explain why</span></button>
+      <button data-hint="check" id="checkOpt" hidden><b>Check my work</b><span>Outline any piece that breaks a rule</span></button>
     </div>
     <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
+    <button class="tool" id="redoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>Redo</button>
     <button class="tool" id="clearBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Restart</button>
     <button class="tool" id="hintBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-4 11.6c.6.5 1 1.2 1 2v.4h6v-.4c0-.8.4-1.5 1-2a6.5 6.5 0 0 0-4-11.6z"/></svg>Hint</button>
     <button class="tool" id="shareBtn" data-share-icon>Share</button>
@@ -231,7 +277,7 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
     <li><span class="ic"><b>=</b></span><span>Cells joined by <b>=</b> hold the same symbol.</span></li>
     <li><span class="ic"><b>×</b></span><span>Cells joined by <b>×</b> hold opposite symbols.</span></li>
   </ul>
-  <p style="color:var(--muted);font-size:14px;margin:0">Tap a cell to cycle empty → star → crescent. Right-click cycles backwards. Every puzzle has exactly one solution and can be solved by logic alone. Mistakes that break a rule are outlined in orange. Stuck? Hint offers a short hint (it places a piece) or a long hint (it explains the next step, naming cells like C4: row C from the top, column 4 from the left).</p>
+  <p style="color:var(--muted);font-size:14px;margin:0">Tap a cell to cycle empty → star → crescent. Right-click cycles backwards. Every puzzle has exactly one solution and can be solved by logic alone. Mistakes that break a rule are outlined in orange (you can turn this off in Settings and check when you like). Stuck? Hint offers a short hint (it places a piece) or a long hint (it explains the next step, naming cells like C4: row C from the top, column 4 from the left). Keys: Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, P pause.</p>
   <div class="dlg-actions"><button class="btn primary" onclick="helpDlg.close()">Let's play</button></div>
 </dialog>
 
@@ -272,9 +318,29 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
     <input id="shareInput" readonly aria-label="Share link" style="flex:1">
     <button class="btn primary" id="copyBtn">Copy</button>
   </div>
-  <p class="note">Anyone who opens the link gets exactly this puzzle. Friends with the game can also open <b id="shareName"></b> from their Puzzles list.</p>
+  <p class="note">Anyone who opens the link gets exactly this puzzle.<span id="shareNameNote"> Friends with the game can also open <b id="shareName"></b> from their Puzzles list.</span></p>
   <p class="note warn" id="shareLocal" hidden>This copy of the game is a file on your computer, so the link only works on this computer. Once the game is on a website, links work for everyone. Until then, share the puzzle name instead.</p>
   <div class="dlg-actions"><button class="btn" id="nativeShare" hidden>Share…</button><button class="btn" onclick="shareDlg.close()">Done</button></div>
+</dialog>
+
+<dialog id="dailyDlg" class="list">
+  <h2 style="margin-bottom:2px">Daily puzzles</h2>
+  <p class="note" id="dailyDate" style="margin:0 0 12px"></p>
+  <div class="streak">
+    <div class="n"><b id="streakCur">0</b><span>day streak</span></div>
+    <div class="n"><b id="streakBest">0</b><span>best</span></div>
+    <div class="week" id="week" aria-label="Last seven days"></div>
+  </div>
+  <div class="plist" id="dailyList"></div>
+  <p class="note">Three new puzzles every day, the same for everyone. They get harder through the week: Easy on Monday up to Expert on Sunday. Solve any one of them on its own day to keep your streak going.</p>
+  <div class="dlg-actions"><button class="btn" onclick="dailyDlg.close()">Close</button></div>
+</dialog>
+
+<dialog id="setDlg">
+  <h2>Settings</h2>
+  <div class="setrow"><b>Theme</b><div class="seg" id="themeSeg"><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div>
+  <label class="setrow"><span><b>Show mistakes as you play</b><small>Outline pieces that break a rule. When this is off, use Hint › Check my work.</small></span><input type="checkbox" class="switch" id="autoErr"></label>
+  <div class="dlg-actions"><button class="btn primary" onclick="setDlg.close()">Done</button></div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -605,6 +671,10 @@ function decode(code) {
 /* ---------- saved puzzles ----------
    records[id] keeps every puzzle you have opened: its code, your progress and times. */
 const STORE = "solluna-v2";
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let autoErr = lsGet(STORE + "-autoErr") !== "0";   // outline rule breaks as you play
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let records = {};
 try { records = JSON.parse(localStorage.getItem(STORE + "-records")) || {}; } catch {}
 // Saves from before grid sizes existed were all 6×6: give them a size.
@@ -614,14 +684,26 @@ for (const [id, r] of Object.entries(records)) {
   r.size = 6; r.id = `6-${r.level}-${r.num}`; records[r.id] = r;
 }
 let S = null;            // open puzzle: {id, size, level, num, giv, edg, sol, grid, elapsed, won, hints}
-let undoStack = [];
+let undoStack = [], redoStack = [];
+let paused = false;
 const cellEls = [], markEls = new Map();
 let shown = [];
 const gridToStr = g => g.map(v => v === EMPTY ? "." : v).join("");
 const strToGrid = s => [...s].map(c => c === "." ? EMPTY : +c);
 const idOf = (size, level, num) => `${size}-${level}-${num}`;
 const sizeName = n => `${n}×${n}`;
-const labelOf = (size, level, num) => `${sizeName(size)} ${LEVELS[level].label} #${num}`;
+/* Daily puzzles are ordinary numbered puzzles with numbers from DAILY_BASE up, one per day
+   (day 0 is 1 Jan 2026, local time), so they share, save and replay like any other. */
+const DAILY_BASE = 100000;
+const DAILY_LEVELS = ["expert", "easy", "medium", "medium", "hard", "hard", "veryhard"];   // by weekday, Sunday first
+const isDaily = num => num >= DAILY_BASE;
+const dayIndex = d => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(2026, 0, 1)) / 864e5);
+const todayNum = () => DAILY_BASE + dayIndex(new Date());
+const dateOfNum = num => new Date(2026, 0, 1 + num - DAILY_BASE);
+const shortDate = d => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const labelOf = (size, level, num) => isDaily(num)
+  ? `${sizeName(size)} ${LEVELS[level].label} · Daily ${shortDate(dateOfNum(num))}`
+  : `${sizeName(size)} ${LEVELS[level].label} #${num}`;
 const kindOf = (size, level) => `${sizeName(size)} ${LEVELS[level].label}`;
 
 function persist() {
@@ -656,7 +738,7 @@ function openPuzzle(size, level, num, code) {
   }
   S = { id, size, level, num, giv: p.giv, edg: p.edg, sol: p.sol,
         grid: rec.grid ? strToGrid(rec.grid) : p.giv.slice(), elapsed: rec.elapsed, won: rec.won, hints: rec.hints };
-  undoStack = [];
+  undoStack = []; redoStack = []; setPaused(false);
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   buildBoard(); render({ now: true });
   if (S.won) wrap.classList.add("won");
@@ -700,7 +782,7 @@ function randomGame(size, level) {
 }
 function switchTo(size, level) {
   // Resume your latest unfinished puzzle of that size and level, or start the next new one.
-  const open = Object.values(records).filter(r => r.size === size && r.level === level && !r.won && (r.elapsed > 0 || r.hints > 0))
+  const open = Object.values(records).filter(r => r.size === size && r.level === level && !isDaily(r.num) && !r.won && (r.elapsed > 0 || r.hints > 0))
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
   open ? busy(size, level, () => openPuzzle(size, level, open.num)) : newGame(size, level);
 }
@@ -779,6 +861,7 @@ const ERR_DELAY = 900;
 let errTimer = 0;
 function showErrors(err, now) {
   clearTimeout(errTimer);
+  if (!autoErr) err = { cells: new Set(), edges: new Set() };   // hidden until you ask with Check
   cellEls.forEach((el, i) => { if (!err.cells.has(i)) el.classList.remove("err"); });
   markEls.forEach((m, e) => { if (!err.edges.has(e)) m.classList.remove("err"); });
   const add = () => {
@@ -802,6 +885,11 @@ function render(opts = {}) {
   });
   showErrors(err, opts.now);
   updateTimer(); updateStats();
+  $("#undoBtn").disabled = S.won || !undoStack.length;
+  $("#redoBtn").disabled = S.won || !redoStack.length;
+  $("#pauseBtn").hidden = S.won;
+  $("#dailyBtn").classList.toggle("on", isDaily(S.num));
+  $("#dailyBtn").classList.toggle("due", !streakInfo().days.has(todayNum()));
   return err;
 }
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -826,9 +914,9 @@ function toast(msg) {
 }
 
 /* ---------- play ---------- */
-function setCell(i, v) { undoStack.push({ i, prev: S.grid[i] }); S.grid[i] = v; }
+function setCell(i, v) { undoStack.push({ i, prev: S.grid[i] }); redoStack = []; S.grid[i] = v; }
 function play(i, dir) {
-  if (S.won || S.giv[i] !== EMPTY) return;
+  if (S.won || paused || S.giv[i] !== EMPTY) return;
   if (explained) clearExplain();
   const order = [EMPTY, SUN, MOON];
   const next = order[(order.indexOf(S.grid[i]) + (dir > 0 ? 1 : 2)) % 3];
@@ -856,6 +944,10 @@ function win() {
   else if (!firstSolve) parts.push(S.elapsed < prevPuzzleBest ? "Beat your earlier time" : `Your best here: ${fmt(r.best)}`);
   else parts.push(`${kindOf(S.size, S.level)} best: ${fmt(prev.best)}`);
   if (S.hints) parts.push(`${S.hints} hint${S.hints > 1 ? "s" : ""}`);
+  if (isDaily(S.num) && firstSolve && S.num === todayNum()) {
+    const n = streakInfo().cur;
+    parts.push(`Daily streak: ${n} day${n > 1 ? "s" : ""}`);
+  }
   $("#winMeta").textContent = parts.join(" · ");
   setTimeout(() => winDlg.showModal(), 750);
 }
@@ -864,12 +956,41 @@ function undo() {
   if (explained) clearExplain();
   const h = undoStack.pop();
   if (!h) return toast("Nothing to undo");
+  redoStack.push({ i: h.i, prev: S.grid[h.i] });
   S.grid[h.i] = h.prev; render({ pop: false }); save();
+}
+function redo() {
+  if (S.won || paused) return;
+  if (explained) clearExplain();
+  const h = redoStack.pop();
+  if (!h) return toast("Nothing to redo");
+  undoStack.push({ i: h.i, prev: S.grid[h.i] });
+  S.grid[h.i] = h.prev; after();
+}
+// Check my work (for when mistakes aren't shown as you play): outline rule breaks until the next move.
+function checkWork() {
+  if (S.won) return;
+  const err = errors(S.grid, S.edg);
+  if (!err.cells.size) return toast("No rules broken so far");
+  cellEls.forEach((el, i) => el.classList.toggle("err", err.cells.has(i)));
+  markEls.forEach((m, e) => m.classList.toggle("err", err.edges.has(e)));
+  toast(`${err.cells.size} piece${err.cells.size > 1 ? "s" : ""} break${err.cells.size > 1 ? "" : "s"} a rule`);
+}
+const pauseSVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/></svg>`;
+const playSVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.2-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>`;
+function setPaused(p) {
+  if (!S || S.won) p = false;
+  paused = p;
+  $("#pauseCover").hidden = !p;
+  $("#pauseBtn").innerHTML = p ? playSVG : pauseSVG;
+  $("#pauseBtn").setAttribute("aria-label", p ? "Resume" : "Pause");
+  $("#pauseBtn").title = p ? "Resume (P)" : "Pause (P)";
+  if (p) { if (explained) clearExplain(); toggleMenu("#hintMenu", false); toggleMenu("#newMenu", false); save(); }
 }
 function restart() {
   if (explained) clearExplain();
   if (S.won) { S.won = false; S.elapsed = 0; S.hints = 0; wrap.classList.remove("won"); toast("Replaying — your best time is kept"); }
-  undoStack = []; S.grid = S.giv.slice(); render(); save();
+  undoStack = []; redoStack = []; S.grid = S.giv.slice(); render(); save();
 }
 function shortHint() {
   if (S.won) return;
@@ -1163,7 +1284,7 @@ function longHint() {
     : `<button class="btn primary" data-ex="close">Got it</button>`;
   $("#explain").innerHTML = `<div class="tag">${ex.tag}</div><h3>${ex.title}</h3>${ex.html}<div class="ex-actions">${actions}</div>`;
   $("#explain").hidden = false;
-  $("#explain").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  $("#explain").scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
 }
 $("#explain").onclick = e => {
   const b = e.target.closest("[data-ex]"); if (!b || !explained) return;
@@ -1185,7 +1306,8 @@ document.addEventListener("click", e => {
 $("#hintMenu").onclick = e => {
   const b = e.target.closest("[data-hint]"); if (!b) return;
   toggleHintMenu(false);
-  b.dataset.hint === "long" ? longHint() : shortHint();
+  const k = b.dataset.hint;
+  k === "long" ? longHint() : k === "check" ? checkWork() : shortHint();
 };
 
 /* ---------- sharing ---------- */
@@ -1209,6 +1331,7 @@ function openShare(rec) {
   $("#shareText").textContent = shareMsg;
   $("#shareInput").value = url;
   $("#shareName").textContent = name;
+  $("#shareNameNote").hidden = isDaily(rec.num);
   $("#shareLocal").hidden = embedded || location.protocol !== "file:";
   $("#nativeShare").hidden = embedded || !navigator.share;
   shareDlg.showModal();
@@ -1228,21 +1351,60 @@ function renderList() {
   if (!all.length) { $("#plist").innerHTML = `<div class="empty">No puzzles here yet.</div>`; return; }
   $("#plist").innerHTML = all.map(r => {
     const date = new Date(r.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    let st, sub;
-    if (r.first != null) {
-      st = `<span class="st solved">✓</span>`;
-      sub = `Solved in ${fmt(r.first)}` + (r.best < r.first ? ` · best ${fmt(r.best)}` : "") + (r.hints ? ` · ${r.hints} hint${r.hints > 1 ? "s" : ""}` : "");
-    } else if (r.elapsed > 0 || r.hints > 0) {
-      const filled = r.grid ? [...r.grid].filter(c => c !== ".").length : 0;
-      const pct = Math.round(filled / (r.size * r.size) * 100);
-      st = `<span class="st prog" style="--p:${pct}%"></span>`;
-      sub = `In progress · ${pct}% filled · ${fmt(r.elapsed)}`;
-    } else { st = `<span class="st new"></span>`; sub = "Not started"; }
+    const { st, sub } = statusOf(r);
     return `<div class="prow${S && r.id === S.id ? " cur" : ""}" data-id="${r.id}">${st}
       <div class="t"><b>${labelOf(r.size, r.level, r.num)}</b><span>${sub} · ${date}</span></div>
       <button class="icon-btn sm" data-share="${r.id}" title="Share" aria-label="Share ${labelOf(r.size, r.level, r.num)}">${shareIcon}</button></div>`;
   }).join("");
 }
+function statusOf(r) {
+  if (!r) return { st: `<span class="st new"></span>`, sub: "Not started" };
+  if (r.first != null) return { st: `<span class="st solved">✓</span>`,
+    sub: `Solved in ${fmt(r.first)}` + (r.best < r.first ? ` · best ${fmt(r.best)}` : "") + (r.hints ? ` · ${r.hints} hint${r.hints > 1 ? "s" : ""}` : "") };
+  if (r.elapsed > 0 || r.hints > 0) {
+    const filled = r.grid ? [...r.grid].filter(c => c !== ".").length : 0;
+    const pct = Math.round(filled / (r.size * r.size) * 100);
+    return { st: `<span class="st prog" style="--p:${pct}%"></span>`, sub: `In progress · ${pct}% filled · ${fmt(r.elapsed)}` };
+  }
+  return { st: `<span class="st new"></span>`, sub: "Not started" };
+}
+
+/* ---------- daily puzzles and streak ---------- */
+// A day counts when one of its daily puzzles was first solved on that same day.
+function streakInfo() {
+  const days = new Set();
+  for (const r of Object.values(records))
+    if (isDaily(r.num) && r.solvedAt && DAILY_BASE + dayIndex(new Date(r.solvedAt)) === r.num) days.add(r.num);
+  const t = todayNum();
+  let cur = 0;
+  for (let d = days.has(t) ? t : t - 1; days.has(d); d--) cur++;
+  let best = 0, run = 0, prev = null;
+  [...days].sort((a, b) => a - b).forEach(d => { run = prev === d - 1 ? run + 1 : 1; prev = d; best = Math.max(best, run); });
+  return { cur, best, days };
+}
+function openDaily() {
+  const t = todayNum(), lv = DAILY_LEVELS[new Date().getDay()], info = streakInfo();
+  $("#dailyDate").textContent = `${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} · ${LEVELS[lv].label} day`;
+  $("#streakCur").textContent = info.cur;
+  $("#streakBest").textContent = info.best;
+  $("#week").innerHTML = [6, 5, 4, 3, 2, 1, 0].map(k => {
+    const n = t - k, d = dateOfNum(n);
+    return `<i class="${info.days.has(n) ? "done" : ""}${k ? "" : " today"}" title="${shortDate(d)}">${d.toLocaleDateString(undefined, { weekday: "narrow" })}</i>`;
+  }).join("");
+  $("#dailyList").innerHTML = SIZES.map(n => {
+    const r = records[idOf(n, lv, t)], { st, sub } = statusOf(r);
+    return `<div class="prow${S && S.id === idOf(n, lv, t) ? " cur" : ""}" data-size="${n}">${st}
+      <div class="t"><b>${sizeName(n)} ${LEVELS[lv].label}</b><span>${sub}</span></div></div>`;
+  }).join("");
+  dailyDlg.showModal();
+}
+$("#dailyList").onclick = e => {
+  const row = e.target.closest(".prow"); if (!row) return;
+  const n = +row.dataset.size, lv = DAILY_LEVELS[new Date().getDay()];
+  dailyDlg.close();
+  busy(n, lv, () => openPuzzle(n, lv, todayNum()));
+};
+
 function openList() {
   $("#openSize").value = S.size;
   $("#openLevel").value = S.level;
@@ -1265,6 +1427,11 @@ function updateNumHint() { $("#openNum").placeholder = `next: #${nextNumber(+$("
 const shareIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/></svg>`;
 document.querySelectorAll("[data-share-icon]").forEach(e => e.insertAdjacentHTML("afterbegin", shareIcon));
 $("#undoBtn").onclick = undo;
+$("#redoBtn").onclick = redo;
+$("#pauseBtn").onclick = () => setPaused(!paused);
+$("#pauseCover").onclick = () => setPaused(false);
+$("#coverIcon").innerHTML = playSVG;
+$("#dailyBtn").onclick = openDaily;
 $("#clearBtn").onclick = restart;
 $("#hintBtn").onclick = () => { if (!S.won) toggleHintMenu(); };
 $("#shareBtn").onclick = () => openShare(records[S.id]);
@@ -1310,21 +1477,33 @@ $("#diff").innerHTML = LEVEL_KEYS.map(k => `<button data-d="${k}" title="${LEVEL
 document.querySelectorAll("#diff button").forEach(b => b.onclick = () => switchTo(S.size, b.dataset.d));
 $("#sizes").innerHTML = SIZES.map(n => `<button data-n="${n}">${sizeName(n)}</button>`).join("");
 document.querySelectorAll("#sizes button").forEach(b => b.onclick = () => switchTo(+b.dataset.n, S.level));
-const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-const applyTheme = t => { document.documentElement.dataset.theme = t; lsSet(STORE + "-theme", t); };
-$("#themeBtn").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+const applyTheme = t => {
+  document.documentElement.dataset.theme = t; lsSet(STORE + "-theme", t);
+  document.querySelectorAll("#themeSeg button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+};
+$("#themeSeg").onclick = e => { const b = e.target.closest("[data-t]"); if (b) applyTheme(b.dataset.t); };
+const applyAutoErr = on => {
+  autoErr = on; lsSet(STORE + "-autoErr", on ? "1" : "0");
+  $("#autoErr").checked = on; $("#checkOpt").hidden = on;
+  if (S) render({ now: true });
+};
+$("#autoErr").onchange = e => applyAutoErr(e.target.checked);
+applyAutoErr(autoErr);
+$("#setBtn").onclick = () => setDlg.showModal();
 applyTheme(lsGet(STORE + "-theme") || lsGet("solluna-v1-theme") || document.documentElement.dataset.theme ||
            (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 document.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]")) return;
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+  const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+  if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
+  else if (mod && k === "z") { e.preventDefault(); undo(); }
+  else if (!mod && !e.altKey && k === "p" && !e.target.closest("input,select,textarea")) setPaused(!paused);
 });
 window.addEventListener("hashchange", () => {
   if (S && location.hash.slice(1) !== hashFor(records[S.id])) openFromText(location.hash, S.size);
 });
 setInterval(() => {
-  if (!S || S.won || document.hidden || document.querySelector("dialog[open]")) return;
+  if (!S || S.won || paused || document.hidden || document.querySelector("dialog[open]")) return;
   S.elapsed++; updateTimer();
   if (S.elapsed % 5 === 0) save();
 }, 1000);
