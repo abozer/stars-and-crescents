@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stars &amp; Crescents — endless logic puzzle</title>
-<meta name="claude:search" content="An endless logic puzzle game: fill a square grid with stars and crescents so each row and column holds half of each, with no three alike in a row and = or × marks between cells. Choose 6×6, 8×8 or 10×10 grids and seven difficulty levels, play three daily puzzles that build a streak, get hints, pause, undo and redo, track your times and share numbered puzzles. Clean card-style board with light and dark themes, in the binary puzzle family (Takuzu, Binairo).">
+<meta name="claude:search" content="An endless logic puzzle game: fill a square grid with stars and crescents so each row and column holds half of each, with no three alike in a row and = or × marks between cells. Choose 6×6, 8×8 or 10×10 grids and seven difficulty levels, play three daily puzzles that build a streak, get hints, pause, undo and redo, track your times and share numbered puzzles. Optional email sign-in keeps progress on every device. Clean card-style board with light and dark themes, in the binary puzzle family (Takuzu, Binairo).">
 <style>
 :root{
   --bg:#f6f1ea;--card:#fffdf9;--ink:#2b2622;--muted:#8a8178;--line:#e7ded3;
@@ -208,6 +208,23 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
 .switch:checked{background:#2fb36d}
 .switch:checked::after{transform:translateX(18px)}
+.acct{padding:2px 0 14px}
+.acct p{margin:0 0 10px;font-size:14.5px;line-height:1.45}
+.acct form{display:flex;gap:8px}
+.acct form input{flex:1;font-size:16px}
+.acct form[hidden],.acct [hidden]{display:none}
+.acct .note{margin:8px 0 0}
+.acct .note.err{color:var(--err);font-weight:600}
+.acct-row{display:flex;align-items:center;gap:12px}
+.acct-row .t{flex:1;min-width:0}
+.acct-row .t b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-row .t span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
+.avatar{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:16px;text-transform:uppercase}
+#setBtn .avatar{width:100%;height:100%;font-size:17px}
+#setBtn:has(.avatar){background:var(--accent)}
+.link{border:0;background:none;padding:0;color:var(--hi2);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px;font-size:inherit}
+.link:disabled{color:var(--muted);cursor:default;text-decoration:none}
+.btn:disabled{opacity:.55;cursor:default}
 /* Less motion when the device asks for it: no popping, rippling, pulsing or sliding. */
 @media (prefers-reduced-motion: reduce){
   body,.cell,.mark,.toast,.switch,.switch::after{transition:none}
@@ -226,9 +243,7 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
     <button class="icon-btn" id="helpBtn" title="How to play" aria-label="How to play">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.9"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg>
     </button>
-    <button class="icon-btn" id="setBtn" title="Settings" aria-label="Settings">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
-    </button>
+    <button class="icon-btn" id="setBtn" title="Account &amp; settings" aria-label="Account and settings"></button>
   </div>
 </header>
 
@@ -332,12 +347,28 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
     <div class="week" id="week" aria-label="Last seven days"></div>
   </div>
   <div class="plist" id="dailyList"></div>
-  <p class="note">Three new puzzles every day, the same for everyone. They get harder through the week: Easy on Monday up to Expert on Sunday. Solve any one of them on its own day to keep your streak going.</p>
+  <p class="note">Three new puzzles every day, the same for everyone. They get harder through the week: Easy on Monday up to Expert on Sunday. Solve any one of them on its own day to keep your streak going.<span id="dailySignIn" hidden> <button type="button" class="link" id="dailySignInBtn">Sign in</button> to keep your streak on all your devices.</span></p>
   <div class="dlg-actions"><button class="btn" onclick="dailyDlg.close()">Close</button></div>
 </dialog>
 
 <dialog id="setDlg">
-  <h2>Settings</h2>
+  <h2>Account &amp; settings</h2>
+  <section class="acct" id="acct">
+    <div id="acctOut">
+      <p><b>Keep your progress everywhere.</b> Sign in with your email to save your puzzles, times and streak to your account and pick them up on any device. No password: we email you a code.</p>
+      <form id="emailForm"><input id="emailIn" type="email" autocomplete="email" placeholder="you@example.com" required aria-label="Your email"><button class="btn primary" id="sendBtn">Send code</button></form>
+      <form id="codeForm" hidden><input id="codeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code" required aria-label="Code from the email"><button class="btn primary" id="verifyBtn">Sign in</button></form>
+      <p class="note" id="acctMsg" aria-live="polite"></p>
+      <p class="note" id="codeLinks" hidden><button type="button" class="link" id="resendBtn">Send a new code</button> · <button type="button" class="link" id="changeEmail">Use a different email</button></p>
+    </div>
+    <div id="acctIn" hidden>
+      <div class="acct-row"><span class="avatar" id="acctAvatar"></span><div class="t"><b id="acctEmail"></b><span id="syncNote"></span></div><button class="btn" id="signOutBtn">Sign out</button></div>
+      <p class="note" id="outMsg" aria-live="polite"></p>
+      <p class="note" id="outForce" hidden><button type="button" class="link" id="forceOut">Sign out anyway</button> (unsaved progress on this device will be lost)</p>
+    </div>
+    <p class="note" id="acctEmbed" hidden>Sign-in works on the website version of the game: <a href="https://abozer.github.io/stars-and-crescents/">abozer.github.io/stars-and-crescents</a>.</p>
+    <p class="note" id="acctPrivacy">Your account stores your email and your puzzle history, nothing else.</p>
+  </section>
   <div class="setrow"><b>Theme</b><div class="seg" id="themeSeg"><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div>
   <label class="setrow"><span><b>Show mistakes as you play</b><small>Outline pieces that break a rule. When this is off, use Hint › Check my work.</small></span><input type="checkbox" class="switch" id="autoErr"></label>
   <div class="dlg-actions"><button class="btn primary" onclick="setDlg.close()">Done</button></div>
@@ -716,6 +747,7 @@ function save() {
   if (!S) return;
   Object.assign(records[S.id], { grid: gridToStr(S.grid), elapsed: S.elapsed, won: S.won, hints: S.hints, updatedAt: Date.now() });
   persist();
+  markDirty(S.id, S.won ? 1500 : 10000);   // send to the account soon (sooner after a win)
 }
 function nextNumber(size, level) { let n = 1; while (records[idOf(size, level, n)]) n++; return n; }
 
@@ -1396,6 +1428,7 @@ function openDaily() {
     return `<div class="prow${S && S.id === idOf(n, lv, t) ? " cur" : ""}" data-size="${n}">${st}
       <div class="t"><b>${sizeName(n)} ${LEVELS[lv].label}</b><span>${sub}</span></div></div>`;
   }).join("");
+  $("#dailySignIn").hidden = !!session || embedded;
   dailyDlg.showModal();
 }
 $("#dailyList").onclick = e => {
@@ -1422,6 +1455,267 @@ function openFromForm() {
   if (!openPuzzle(size, level, num)) toast("Enter a puzzle number of 1 or more");
 }
 function updateNumHint() { $("#openNum").placeholder = `next: #${nextNumber(+$("#openSize").value, $("#openLevel").value)}`; }
+
+/* ---------- account: email sign-in and sync (Supabase) ----------
+   Playing needs no account: saves always live in this browser. Signing in (with a code
+   sent by email) also keeps them in the account, one row per puzzle, so they follow the
+   player to other devices. The publishable key is meant to be public: what each player
+   may read or write is decided by the database's row-level security rules. */
+const SB_URL = "https://ksqklssqbrsmkbklvglr.supabase.co";
+const SB_KEY = "sb_publishable_sjexWq8ipSMPvxt1xQocQA_5JAxTatc";
+const lsDel = k => { try { localStorage.removeItem(k); } catch {} };
+let session = null;
+try { session = JSON.parse(lsGet(STORE + "-auth")); } catch {}
+let dirty = new Set();
+try { dirty = new Set(JSON.parse(lsGet(STORE + "-dirty")) || []); } catch {}
+let syncState = "", lastSync = 0, lastPull = 0, syncing = false, syncAgain = false, syncTimer = 0;
+
+async function sb(path, { method = "GET", body, auth = true, headers = {}, keepalive = false } = {}) {
+  const h = { apikey: SB_KEY, "Content-Type": "application/json", ...headers };
+  if (auth) {
+    const t = await accessToken();
+    if (!t) throw Object.assign(new Error("Signed out"), { status: 401 });
+    h.Authorization = "Bearer " + t;
+  }
+  const r = await fetch(SB_URL + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), keepalive });
+  const text = await r.text();
+  let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
+  if (!r.ok) throw Object.assign(new Error((data && (data.msg || data.message || data.error_description)) || r.statusText),
+                                 { status: r.status, code: data && (data.error_code || data.code) });
+  return data;
+}
+function setSession(s) {
+  if (s) session = {
+    access_token: s.access_token, refresh_token: s.refresh_token,
+    expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600),
+    email: (s.user && s.user.email) || (session && session.email) || "",
+    uid: (s.user && s.user.id) || (session && session.uid) || "",
+  };
+  else session = null;
+  session ? lsSet(STORE + "-auth", JSON.stringify(session)) : lsDel(STORE + "-auth");
+  renderAccount();
+}
+// A fresh access token, renewed with the refresh token a minute before it runs out.
+let refreshing = null;
+async function accessToken() {
+  if (!session) return null;
+  if (session.expires_at * 1000 - Date.now() > 60000) return session.access_token;
+  if (!refreshing) refreshing = (async () => {
+    try { setSession(await sb("/auth/v1/token?grant_type=refresh_token", { method: "POST", auth: false, body: { refresh_token: session.refresh_token } })); }
+    catch (e) { if (e.status === 400 || e.status === 401) signedOutElsewhere(); else throw e; }   // revoked, or just offline
+    finally { refreshing = null; }
+  })();
+  await refreshing;
+  return session && session.access_token;
+}
+function signedOutElsewhere() { setSession(null); toast("You've been signed out. Sign in again to keep syncing"); }
+
+/* Two saves of one puzzle (this device's and the account's): keep the latest progress,
+   the earliest first solve, the best time and the first time it was opened. */
+function mergeRec(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const m = { ...((a.updatedAt || 0) >= (b.updatedAt || 0) ? a : b) };
+  const first = [a, b].filter(r => r.first != null).sort((x, y) => (x.solvedAt || 0) - (y.solvedAt || 0))[0];
+  if (first) { m.first = first.first; m.solvedAt = first.solvedAt; }
+  const bests = [a.best, b.best].filter(v => v != null);
+  m.best = bests.length ? Math.min(...bests) : null;
+  m.openedAt = Math.min(a.openedAt || Infinity, b.openedAt || Infinity);
+  if (!isFinite(m.openedAt)) m.openedAt = Date.now();
+  return m;
+}
+const sameRec = (a, b) => !!a && !!b && ["code", "grid", "elapsed", "won", "hints", "best", "first", "solvedAt", "updatedAt"].every(k => a[k] === b[k]);
+
+function saveDirty() { lsSet(STORE + "-dirty", JSON.stringify([...dirty])); }
+function markDirty(id, delay) {
+  if (!session || embedded) return;
+  dirty.add(id); saveDirty(); queueSync(delay);
+}
+function queueSync(delay = 10000) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncNow(), delay);
+}
+// The open puzzle changed in the account (played on another device): show that.
+function refreshCurrent() {
+  const r = records[S.id];
+  if (!r) return;
+  Object.assign(S, { grid: r.grid ? strToGrid(r.grid) : S.giv.slice(), elapsed: r.elapsed, won: r.won, hints: r.hints });
+  undoStack = []; redoStack = [];
+  wrap.classList.toggle("won", S.won);
+  render({ now: true, pop: false });
+}
+async function pullAll() {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const page = await sb(`/rest/v1/puzzle_records?select=puzzle_id,data&order=puzzle_id&limit=1000&offset=${from}`);
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
+async function syncNow({ pull = false, keepalive = false } = {}) {
+  if (!session || embedded) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; clearTimeout(syncTimer); setSyncState("syncing");
+  try {
+    if (pull || Date.now() - lastPull > 60000) {
+      const remote = await pullAll(), seen = new Set();
+      let current = false;
+      for (const { puzzle_id: id, data } of remote) {
+        if (!data || typeof data !== "object") continue;
+        seen.add(id);
+        const merged = mergeRec(records[id], { ...data, id });
+        if (!sameRec(merged, data)) dirty.add(id);
+        if (!sameRec(merged, records[id])) { records[id] = merged; if (S && id === S.id) current = true; }
+      }
+      for (const id of Object.keys(records)) if (!seen.has(id)) dirty.add(id);
+      lastPull = Date.now();
+      persist(); saveDirty();
+      if (current) refreshCurrent(); else if (S) updateStats();
+    }
+    const ids = [...dirty].filter(id => records[id]);
+    if (ids.length) {
+      const sent = new Map(ids.map(id => [id, records[id].updatedAt]));
+      const rows = ids.map(id => ({ user_id: session.uid, puzzle_id: id, data: records[id],
+                                    updated_at: new Date(records[id].updatedAt || Date.now()).toISOString() }));
+      for (let k = 0; k < rows.length; k += 200)
+        await sb("/rest/v1/puzzle_records?on_conflict=user_id,puzzle_id", { method: "POST", body: rows.slice(k, k + 200), keepalive,
+          headers: { Prefer: "resolution=merge-duplicates,return=minimal" } });
+      // Drop only what didn't change while it was being sent.
+      for (const [id, at] of sent) if (records[id] && records[id].updatedAt === at) dirty.delete(id);
+      for (const id of [...dirty]) if (!records[id]) dirty.delete(id);
+      saveDirty();
+    }
+    lastSync = Date.now(); setSyncState("ok");
+  } catch (e) {
+    setSyncState(!session ? "" : e.status ? "error" : "offline");
+    if (session) queueSync(60000);   // try again in a minute
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; queueSync(500); }
+  }
+}
+function setSyncState(st) { syncState = st; renderAccount(); }
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 45 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); };
+
+const personSVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg>`;
+function renderAccount() {
+  const inside = !!session;
+  const avatar = document.createElement("span");
+  if (inside) { avatar.className = "avatar"; avatar.textContent = (session.email || "?")[0]; }
+  $("#setBtn").replaceChildren();
+  if (inside) $("#setBtn").append(avatar); else $("#setBtn").innerHTML = personSVG;
+  $("#setBtn").title = inside ? `Signed in as ${session.email} · settings` : "Sign in & settings";
+  $("#acctEmbed").hidden = !embedded;
+  $("#acctOut").hidden = inside || embedded;
+  $("#acctIn").hidden = !inside || embedded;
+  $("#acctPrivacy").hidden = embedded;
+  if (!inside) return;
+  $("#acctAvatar").textContent = (session.email || "?")[0];
+  $("#acctEmail").textContent = session.email;
+  $("#syncNote").textContent =
+      syncState === "syncing" ? "Saving to your account…"
+    : syncState === "offline" ? "Offline: will save when you're back online"
+    : syncState === "error" ? "Couldn't save just now, will try again"
+    : dirty.size ? "Saving soon…"
+    : lastSync ? `Saved · ${ago(lastSync)}` : "Signed in";
+}
+
+// Sign-in: email → 6-digit code → session.
+let pendingEmail = "", resendAt = 0, resendT = 0;
+const acctMsg = (t, bad) => { $("#acctMsg").textContent = t; $("#acctMsg").classList.toggle("err", !!bad); };
+function showCodeStep(on) {
+  $("#emailForm").hidden = on; $("#codeForm").hidden = !on; $("#codeLinks").hidden = !on;
+  if (on) setTimeout(() => $("#codeIn").focus(), 50); else $("#emailIn").focus();
+}
+function tickResend() {
+  clearTimeout(resendT);
+  const left = Math.ceil((resendAt - Date.now()) / 1000);
+  $("#resendBtn").disabled = left > 0;
+  $("#resendBtn").textContent = left > 0 ? `Send a new code (${left}s)` : "Send a new code";
+  if (left > 0) resendT = setTimeout(tickResend, 1000);
+}
+const authError = e =>
+    e.status === 429 ? "Too many tries. Wait a minute and try again."
+  : !e.status ? "Couldn't reach the server. Check your connection."
+  : e.code === "otp_expired" || /expired|invalid/i.test(e.message) ? "That code didn't work. Check it, or send a new one."
+  : e.message || "Something went wrong. Try again.";
+async function sendCode(email) {
+  $("#sendBtn").disabled = true; acctMsg("Sending…");
+  try {
+    await sb("/auth/v1/otp", { method: "POST", auth: false, body: { email, create_user: true } });
+    pendingEmail = email; resendAt = Date.now() + 60000; tickResend();
+    $("#codeIn").value = "";
+    acctMsg(`We sent a code to ${email}. It can take a minute; check your spam folder too.`);
+    showCodeStep(true);
+  } catch (e) { acctMsg(authError(e), true); }
+  finally { $("#sendBtn").disabled = false; }
+}
+$("#emailForm").onsubmit = e => {
+  e.preventDefault();
+  const email = $("#emailIn").value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return acctMsg("Enter a full email address, like you@example.com", true);
+  sendCode(email);
+};
+$("#codeForm").onsubmit = async e => {
+  e.preventDefault();
+  const code = $("#codeIn").value.replace(/\D/g, "");
+  if (code.length < 6) return acctMsg("Enter the code from the email", true);
+  $("#verifyBtn").disabled = true; acctMsg("Signing in…");
+  try {
+    const s = await sb("/auth/v1/verify", { method: "POST", auth: false, body: { type: "email", email: pendingEmail, token: code } });
+    setSession(s);
+    acctMsg(""); showCodeStep(false); $("#emailIn").value = "";
+    toast("Signed in · your puzzles are saved to your account");
+    for (const id of Object.keys(records)) dirty.add(id);
+    saveDirty(); syncNow({ pull: true });
+  } catch (err) { acctMsg(authError(err), true); }
+  finally { $("#verifyBtn").disabled = false; }
+};
+$("#codeIn").oninput = e => { const v = e.target.value.replace(/\D/g, ""); if (v !== e.target.value) e.target.value = v; };
+$("#resendBtn").onclick = () => pendingEmail && sendCode(pendingEmail);
+$("#changeEmail").onclick = () => { acctMsg(""); showCodeStep(false); };
+
+// Signing out removes this device's copy (it is in the account), after saving what's left.
+async function signOut(force) {
+  $("#signOutBtn").disabled = true; $("#outMsg").textContent = force ? "" : "Saving your progress…";
+  try {
+    if (!force) {
+      if (S) save();
+      while (syncing) await new Promise(r => setTimeout(r, 200));
+      await syncNow({ pull: true });
+      if (dirty.size) { $("#outMsg").textContent = "Couldn't reach your account, so recent progress isn't saved there yet. Try again when you're online."; $("#outForce").hidden = false; return; }
+    }
+    sb("/auth/v1/logout?scope=local", { method: "POST" }).catch(() => {});
+    setSession(null);
+    dirty.clear(); saveDirty(); lastSync = lastPull = 0;
+    records = {}; persist();
+    $("#outMsg").textContent = ""; $("#outForce").hidden = true;
+    setDlg.close();
+    openPuzzle(6, "easy", nextNumber(6, "easy"));
+    toast("Signed out. Your puzzles are safe in your account");
+  } finally { $("#signOutBtn").disabled = false; }
+}
+$("#signOutBtn").onclick = () => signOut(false);
+$("#forceOut").onclick = () => signOut(true);
+$("#dailySignInBtn").onclick = () => { dailyDlg.close(); setDlg.showModal(); };
+
+// Keep in step: save when the page is hidden, catch up when it comes back.
+document.addEventListener("visibilitychange", () => {
+  if (!session) return;
+  if (document.hidden) { if (S) save(); if (dirty.size) syncNow({ keepalive: true }); }
+  else syncNow();
+});
+window.addEventListener("online", () => session && syncNow());
+// A sign-in link (if the email has a link instead of a code) comes back with the session in the address.
+function sessionFromLink() {
+  if (!/access_token=/.test(location.hash)) return false;
+  const q = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, "", location.pathname + location.search);
+  setSession({ access_token: q.get("access_token"), refresh_token: q.get("refresh_token"), expires_at: +q.get("expires_at") || 0, expires_in: +q.get("expires_in") || 3600 });
+  sb("/auth/v1/user").then(u => { if (session) { session.email = u.email; session.uid = u.id; setSession(session); } }).catch(() => {});
+  toast("Signed in · your puzzles are saved to your account");
+  return true;
+}
 
 /* ---------- wiring ---------- */
 const shareIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/></svg>`;
@@ -1489,7 +1783,7 @@ const applyAutoErr = on => {
 };
 $("#autoErr").onchange = e => applyAutoErr(e.target.checked);
 applyAutoErr(autoErr);
-$("#setBtn").onclick = () => setDlg.showModal();
+$("#setBtn").onclick = () => { renderAccount(); setDlg.showModal(); };
 applyTheme(lsGet(STORE + "-theme") || lsGet("solluna-v1-theme") || document.documentElement.dataset.theme ||
            (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 document.addEventListener("keydown", e => {
@@ -1509,6 +1803,7 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- start ---------- */
+const fromLink = !embedded && sessionFromLink();
 if (!(location.hash.length > 1 && openFromText(location.hash))) {
   const curId = lsGet(STORE + "-current") || "";
   const cur = records[curId] || records["6-" + curId];   // older saves had no size in the id
@@ -1516,7 +1811,10 @@ if (!(location.hash.length > 1 && openFromText(location.hash))) {
   else openPuzzle(6, "easy", nextNumber(6, "easy"));
 }
 if (!lsGet(STORE + "-seen")) { lsSet(STORE + "-seen", "1"); helpDlg.showModal(); }
-window.__solluna = { grade, stepBasic, stepLine, stepTrial, propagate, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
+renderAccount();
+if (session && !embedded) { if (fromLink) for (const id of Object.keys(records)) dirty.add(id); syncNow({ pull: true }); }
+setInterval(() => { if (!$("#acctIn").hidden && setDlg.open) renderAccount(); }, 15000);   // keep "saved … ago" current
+window.__solluna = { mergeRec, grade, stepBasic, stepLine, stepTrial, propagate, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
 })();
 </script>
 </body>
