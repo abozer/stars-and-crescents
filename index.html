@@ -225,6 +225,18 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
 .link{border:0;background:none;padding:0;color:var(--hi2);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px;font-size:inherit}
 .link:disabled{color:var(--muted);cursor:default;text-decoration:none}
 .btn:disabled{opacity:.55;cursor:default}
+dialog.splash{width:min(92vw,420px);padding:30px 26px 22px}
+dialog.splash::backdrop{background:var(--bg);backdrop-filter:none}
+.splash .brand{text-align:center;margin-bottom:18px}
+.splash .brand .icons{display:flex;justify-content:center;gap:4px;margin-bottom:10px}
+.splash .brand svg{width:40px;height:40px}
+.splash .brand h2{font-size:30px;line-height:1.05;margin:0 0 6px;letter-spacing:-.02em}
+.splash .brand p{margin:0;color:var(--muted);font-weight:600;font-size:15px}
+.splash .acct{padding:0}
+.splash .or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;font-weight:700;margin:18px 0 14px}
+.splash .or::before,.splash .or::after{content:"";flex:1;height:1px;background:var(--line)}
+.splash .guest{width:100%;padding:12px 20px}
+.splash .warn-box{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--hi) 14%,transparent);font-size:13.5px;line-height:1.45}
 /* Less motion when the device asks for it: no popping, rippling, pulsing or sliding. */
 @media (prefers-reduced-motion: reduce){
   body,.cell,.mark,.toast,.switch,.switch::after{transition:none}
@@ -349,6 +361,14 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
   <div class="plist" id="dailyList"></div>
   <p class="note">Three new puzzles every day, the same for everyone. They get harder through the week: Easy on Monday up to Expert on Sunday. Solve any one of them on its own day to keep your streak going.<span id="dailySignIn" hidden> <button type="button" class="link" id="dailySignInBtn">Sign in</button> to keep your streak on all your devices.</span></p>
   <div class="dlg-actions"><button class="btn" onclick="dailyDlg.close()">Close</button></div>
+</dialog>
+
+<dialog id="splashDlg" class="splash" aria-labelledby="splashTitle">
+  <div class="brand"><div class="icons" id="splashIcons"></div><h2 id="splashTitle">Stars &amp; Crescents</h2><p>An endless logic puzzle</p></div>
+  <section class="acct" id="splashAcct"></section>
+  <div class="or">or</div>
+  <button class="btn guest" id="guestBtn">Continue as guest</button>
+  <p class="warn-box"><b>Guest saves stay on this device.</b> Your puzzles, times and streak are kept only in this browser. Clearing browser data, or playing on another device, starts you from scratch. You can sign in any time from the person icon at the top.</p>
 </dialog>
 
 <dialog id="setDlg">
@@ -1666,6 +1686,7 @@ $("#codeForm").onsubmit = async e => {
     setSession(s);
     acctMsg(""); showCodeStep(false); $("#emailIn").value = "";
     toast("Signed in · your puzzles are saved to your account");
+    if (splashDlg.open) splashDlg.close();
     for (const id of Object.keys(records)) dirty.add(id);
     saveDirty(); syncNow({ pull: true });
   } catch (err) { acctMsg(authError(err), true); }
@@ -1693,6 +1714,7 @@ async function signOut(force) {
     setDlg.close();
     openPuzzle(6, "easy", nextNumber(6, "easy"));
     toast("Signed out. Your puzzles are safe in your account");
+    openSplash();
   } finally { $("#signOutBtn").disabled = false; }
 }
 $("#signOutBtn").onclick = () => signOut(false);
@@ -1716,6 +1738,26 @@ function sessionFromLink() {
   toast("Signed in · your puzzles are saved to your account");
   return true;
 }
+
+/* ---------- welcome screen: sign in, or continue as guest ----------
+   Shown when the game opens signed out (not on reloads in the same tab, not inside
+   embedded viewers where sign-in can't work). It borrows the sign-in form from Settings. */
+function openSplash() {
+  if (session || embedded) return;
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  $("#splashAcct").append($("#acctOut"));
+  $("#acctOut").hidden = false;
+  acctMsg(""); showCodeStep(false);
+  splashDlg.showModal();
+}
+splashDlg.addEventListener("close", () => {
+  $("#acct").prepend($("#acctOut"));
+  renderAccount();
+  try { sessionStorage.setItem(STORE + "-welcomed", "1"); } catch {}
+  if (!lsGet(STORE + "-seen")) { lsSet(STORE + "-seen", "1"); helpDlg.showModal(); }   // first visit: then the rules
+});
+$("#guestBtn").onclick = () => splashDlg.close();
+$("#splashIcons").innerHTML = `<span style="color:var(--sun)">${sunSVG}</span><span style="color:var(--moon)">${moonSVG}</span>`;
 
 /* ---------- wiring ---------- */
 const shareIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/></svg>`;
@@ -1810,8 +1852,10 @@ if (!(location.hash.length > 1 && openFromText(location.hash))) {
   if (cur) openPuzzle(cur.size, cur.level, cur.num);
   else openPuzzle(6, "easy", nextNumber(6, "easy"));
 }
-if (!lsGet(STORE + "-seen")) { lsSet(STORE + "-seen", "1"); helpDlg.showModal(); }
 renderAccount();
+let welcomed = false; try { welcomed = !!sessionStorage.getItem(STORE + "-welcomed"); } catch {}
+if (!session && !embedded && !welcomed) openSplash();
+else if (!lsGet(STORE + "-seen")) { lsSet(STORE + "-seen", "1"); helpDlg.showModal(); }
 if (session && !embedded) { if (fromLink) for (const id of Object.keys(records)) dirty.add(id); syncNow({ pull: true }); }
 setInterval(() => { if (!$("#acctIn").hidden && setDlg.open) renderAccount(); }, 15000);   // keep "saved … ago" current
 window.__solluna = { mergeRec, grade, stepBasic, stepLine, stepTrial, propagate, get state() { return S; }, get records() { return records; }, solve, generate, puzzleFor, encode, decode, errors, LEVELS, useSize, genSolution };
