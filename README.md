@@ -16,10 +16,28 @@ An endless logic puzzle. Fill the grid with stars and crescents:
 - Numbered puzzles: "8×8 Hard #17" is the same puzzle for everyone, so friends can play the same ones.
 - Share links that carry the puzzle itself.
 - A list of every puzzle you've played, with progress and times.
+- Daily puzzles: three new ones every day (6×6, 8×8, 10×10), harder through the week, with a day streak.
 - Short hints (place a piece) and long hints (explain the next step and the rules behind it).
-- Light and dark themes; works on phones.
+- Undo and redo, pause, and an option to hide mistakes until you ask to check your work.
+- Optional sign-in with an emailed code (no password), so your puzzles, times and streak follow you to other devices.
+- Light and dark themes; works on phones; respects reduced-motion settings.
 
 ## Running it
 
 It's a single file with no dependencies: open `index.html` in a browser, or host it anywhere that serves static files.
-Progress is saved in the browser (localStorage).
+Progress is saved in the browser (localStorage). Playing never needs an account.
+
+## Accounts (optional)
+
+Sign-in and sync use [Supabase](https://supabase.com): email one-time codes for sign-in, and one table,
+`puzzle_records`, with one row per puzzle per player. Row-level security lets each player read and write
+only their own rows, so the publishable key in `index.html` is safe to be public.
+
+Setup for a new Supabase project:
+
+1. Put the project URL and publishable key in `SB_URL` and `SB_KEY` in `index.html`.
+2. Create the table and its security rules: run [`supabase/schema.sql`](supabase/schema.sql) in the project's SQL editor.
+3. Authentication → Emails: connect an SMTP sender, and put `{{ .Token }}` in the "Magic link or OTP" and "Confirm sign up" templates so players get a 6-digit code.
+4. Authentication → URL Configuration: set the Site URL to where the game is hosted.
+
+Sign-in doesn't work inside sandboxed viewers that block outside connections (such as a claude.ai artifact); there the game points players to the website.
