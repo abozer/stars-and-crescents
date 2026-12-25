@@ -383,7 +383,7 @@ function setPaused(p, mode = "pause") {
 }
 /* Play view (body.playing): entered when a puzzle is started or resumed, left with Back,
    the browser's or phone's back gesture, Esc, or after a win. Leaving pauses the clock. */
-let playing = false;
+let playing = false, leavingPlay = false;
 function setPlaying(on) {
   if (on === playing) return;
   playing = on;
@@ -393,11 +393,20 @@ function setPlaying(on) {
     if (!embedded) try { history.pushState({ play: 1 }, "", location.href); } catch {}   // so the back gesture leaves the play view
   } else {
     if (S && !S.won && !paused) setPaused(true, "resume");
-    if (history.state && history.state.play) try { history.back(); } catch {}
+    if (history.state && history.state.play) try { leavingPlay = true; history.back(); } catch { leavingPlay = false; }
   }
 }
 function startPlay() { setPaused(false); if (S && !S.won) setPlaying(true); }
-window.addEventListener("popstate", () => { if (playing && !(history.state && history.state.play)) setPlaying(false); });
+// Leaving the play view steps back to the history entry from before it, which still has the address of the
+// puzzle open then. Point it at the puzzle open now, so a puzzle started meanwhile (say with Next puzzle on
+// the win screen) stays open instead of the old one reopening.
+window.addEventListener("popstate", () => {
+  if (history.state && history.state.play) return;
+  if (!playing && !leavingPlay) return;
+  leavingPlay = false;
+  if (S && records[S.id]) try { history.replaceState(null, "", location.pathname + location.search + "#" + hashFor(records[S.id])); } catch {}
+  if (playing) setPlaying(false);
+});
 winDlg.addEventListener("close", () => setPlaying(false));
 function restart() {
   if (explained) clearExplain();
