@@ -112,7 +112,7 @@ function openPuzzle(size, level, num, code) {
   buildBoard(); render({ now: true });
   if (S.won) wrap.classList.add("won");
   save();
-  try { window.history.replaceState(null, "", location.pathname + location.search + "#" + hashFor(rec)); } catch {}
+  try { window.history.replaceState(history.state, "", location.pathname + location.search + "#" + hashFor(rec)); } catch {}
   makeAhead(size, level);
   return true;
 }
@@ -237,7 +237,6 @@ function buildBoard() {
   $("#pnum").textContent = labelOf(S.size, S.level, S.num);
   $("#halfRule").textContent = `${HALF} stars and ${HALF} crescents`;
   $("#halfIc").textContent = HALF;
-  $("#blurb").textContent = LEVELS[S.level].blurb;
 }
 // Mistakes are shown after a short pause, so passing through a star on the way to a
 // crescent (two quick taps) never flashes. Fixed mistakes clear right away.
@@ -381,6 +380,24 @@ function setPaused(p, mode = "pause") {
   $("#pauseBtn").title = p ? "Resume (P)" : "Pause (P)";
   if (p) { if (explained) clearExplain(); toggleMenu("#hintMenu", false); toggleMenu("#newMenu", false); save(); }
 }
+/* Play view (body.playing): entered when a puzzle is started or resumed, left with Back,
+   the browser's or phone's back gesture, Esc, or after a win. Leaving pauses the clock. */
+let playing = false;
+function setPlaying(on) {
+  if (on === playing) return;
+  playing = on;
+  document.body.classList.toggle("playing", on);
+  if (on) {
+    window.scrollTo(0, 0);
+    if (!embedded) try { history.pushState({ play: 1 }, "", location.href); } catch {}   // so the back gesture leaves the play view
+  } else {
+    if (S && !S.won && !paused) setPaused(true, "resume");
+    if (history.state && history.state.play) try { history.back(); } catch {}
+  }
+}
+function startPlay() { setPaused(false); if (S && !S.won) setPlaying(true); }
+window.addEventListener("popstate", () => { if (playing && !(history.state && history.state.play)) setPlaying(false); });
+winDlg.addEventListener("close", () => setPlaying(false));
 function restart() {
   if (explained) clearExplain();
   const replay = S.won;
@@ -1158,8 +1175,9 @@ const shareIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 document.querySelectorAll("[data-share-icon]").forEach(e => e.insertAdjacentHTML("afterbegin", shareIcon));
 $("#undoBtn").onclick = undo;
 $("#redoBtn").onclick = redo;
-$("#pauseBtn").onclick = () => setPaused(!paused);
-$("#pauseCover").onclick = () => setPaused(false);
+$("#pauseBtn").onclick = () => paused ? startPlay() : setPaused(true);
+$("#pauseCover").onclick = startPlay;
+$("#backBtn").onclick = () => setPlaying(false);
 $("#coverIcon").innerHTML = playSVG;
 $("#dailyBtn").onclick = openDaily;
 $("#clearBtn").onclick = restart;
@@ -1227,7 +1245,8 @@ document.addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
   if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
   else if (mod && k === "z") { e.preventDefault(); undo(); }
-  else if (!mod && !e.altKey && k === "p" && !e.target.closest("input,select,textarea")) setPaused(!paused);
+  else if (!mod && !e.altKey && k === "p" && !e.target.closest("input,select,textarea")) paused ? startPlay() : setPaused(true);
+  else if (k === "escape" && playing) setPlaying(false);
 });
 window.addEventListener("hashchange", () => {
   if (S && location.hash.slice(1) !== hashFor(records[S.id])) openFromText(location.hash, S.size);
