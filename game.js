@@ -51,6 +51,22 @@ function cleanRec(id, r) {
   };
 }
 for (const id of Object.keys(records)) { const r = cleanRec(id, records[id]); if (r) records[id] = r; else delete records[id]; }
+/* A puzzle that was opened but not really played (never solved, no hints, under 2 seconds on the clock)
+   doesn't count: it isn't kept, uploaded or taken from the account, so Next puzzle offers it again.
+   The puzzle open last time is kept, so the game reopens where you were. */
+// Pieces placed count as playing too: a grid with more filled cells than the puzzle's clues has moves in it.
+// (The code holds each cell as given+1, three cells to a character, so the clues can be counted without solving.)
+function clueCount(code, size) {
+  let n = 0;
+  for (let k = 0; k < size * size; k++) if ((B64.indexOf(code[1 + ((k / 3) | 0)]) / 3 ** (k % 3) | 0) % 3) n++;
+  return n;
+}
+const hasMoves = r => !!r.grid && [...r.grid].filter(c => c !== ".").length > clueCount(r.code, r.size);
+const unplayed = r => !r.won && r.first == null && !r.hints && r.elapsed < 2 && !hasMoves(r);
+{
+  const cur = lsGet(STORE + "-current") || "";
+  for (const id of Object.keys(records)) if (id !== cur && unplayed(records[id])) delete records[id];
+}
 let S = null;            // open puzzle: {id, size, level, num, giv, edg, sol, grid, elapsed, won, hints}
 let undoStack = [], redoStack = [];
 let paused = false;
@@ -383,7 +399,7 @@ function setPaused(p, mode = "pause") {
 }
 /* Play view (body.playing): entered when a puzzle is started or resumed, left with Back,
    the browser's or phone's back gesture, Esc, or after a win. Leaving pauses the clock. */
-let playing = false;
+let playing = false, leavingPlay = false;
 function setPlaying(on) {
   if (on === playing) return;
   playing = on;
@@ -393,11 +409,20 @@ function setPlaying(on) {
     if (!embedded) try { history.pushState({ play: 1 }, "", location.href); } catch {}   // so the back gesture leaves the play view
   } else {
     if (S && !S.won && !paused) setPaused(true, "resume");
-    if (history.state && history.state.play) try { history.back(); } catch {}
+    if (history.state && history.state.play) try { leavingPlay = true; history.back(); } catch { leavingPlay = false; }
   }
 }
 function startPlay() { setPaused(false); if (S && !S.won) setPlaying(true); }
-window.addEventListener("popstate", () => { if (playing && !(history.state && history.state.play)) setPlaying(false); });
+// Leaving the play view steps back to the history entry from before it, which still has the address of the
+// puzzle open then. Point it at the puzzle open now, so a puzzle started meanwhile (say with Next puzzle on
+// the win screen) stays open instead of the old one reopening.
+window.addEventListener("popstate", () => {
+  if (history.state && history.state.play) return;
+  if (!playing && !leavingPlay) return;
+  leavingPlay = false;
+  if (S && records[S.id]) try { history.replaceState(null, "", location.pathname + location.search + "#" + hashFor(records[S.id])); } catch {}
+  if (playing) setPlaying(false);
+});
 winDlg.addEventListener("close", () => setPlaying(false));
 function restart() {
   if (explained) clearExplain();
@@ -955,6 +980,7 @@ async function syncNow({ pull = false, keepalive = false } = {}) {
         seen.add(id);
         const theirs = cleanRec(id, data);
         if (!theirs) continue;                       // malformed row: ignore it
+        if (unplayed(theirs) && !records[id]) continue;   // opened but never played: not worth keeping
         const merged = mergeRec(records[id], theirs);
         if (!sameRec(merged, data)) dirty.add(id);
         if (!sameRec(merged, records[id])) { records[id] = merged; if (S && id === S.id) current = true; }
@@ -964,6 +990,7 @@ async function syncNow({ pull = false, keepalive = false } = {}) {
       persist(); saveDirty();
       if (current) refreshCurrent(); else if (S) updateStats();
     }
+    for (const id of [...dirty]) if (records[id] && unplayed(records[id])) dirty.delete(id);   // nothing worth sending yet
     const ids = [...dirty].filter(id => records[id]);
     if (ids.length) {
       const sent = new Map(ids.map(id => [id, records[id].updatedAt]));
