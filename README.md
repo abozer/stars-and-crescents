@@ -24,18 +24,24 @@ An endless logic puzzle. Fill the grid with stars and crescents:
 
 ## Running it
 
-It's a single file with no dependencies: open `index.html` in a browser, or host it anywhere that serves static files.
+It has no dependencies or build step: host the folder anywhere that serves static files (opening `index.html`
+straight from disk works too, without the background worker).
+
+- `index.html`: the page and its styles.
+- `engine.js`: the puzzle engine (rules, solver, generator, puzzle codes). It has no page code, so the worker can load it too.
+- `game.js`: everything on the page (board, hints, saves, sharing, daily puzzles, accounts).
+- `worker.js`: makes big Expert and Ultra puzzles in the background, and the next one ahead of time.
 Progress is saved in the browser (localStorage). Playing never needs an account.
 
 ## Accounts (optional)
 
 Sign-in and sync use [Supabase](https://supabase.com): email one-time codes for sign-in, and one table,
 `puzzle_records`, with one row per puzzle per player. Row-level security lets each player read and write
-only their own rows, so the publishable key in `index.html` is safe to be public.
+only their own rows, so the publishable key in `game.js` is safe to be public.
 
 Setup for a new Supabase project:
 
-1. Put the project URL and publishable key in `SB_URL` and `SB_KEY` in `index.html`.
+1. Put the project URL and publishable key in `SB_URL` and `SB_KEY` in `game.js`, and the project URL in the `connect-src` of the content policy in `index.html`.
 2. Create the table and its security rules: run [`supabase/schema.sql`](supabase/schema.sql) in the project's SQL editor.
 3. Authentication → Emails: connect an SMTP sender, and put `{{ .Token }}` in the "Magic link or OTP" and "Confirm sign up" templates so players get a 6-digit code.
 4. Authentication → URL Configuration: set the Site URL to where the game is hosted.
