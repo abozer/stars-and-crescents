@@ -1,6 +1,7 @@
 /* Stars & Crescents: makes numbered puzzles off the page, so big Expert and Ultra grids
    don't freeze the game. Uses the same engine (and seeds) as the page, so a numbered
-   puzzle comes out the same either way. */
+   puzzle comes out the same either way.
+   © 2026 abozer. All rights reserved. No permission is given to copy, modify or redistribute this code. */
 importScripts("engine.js");
 onmessage = e => {
   const { job, size, level, num } = e.data;

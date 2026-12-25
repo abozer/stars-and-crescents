@@ -47,3 +47,8 @@ Setup for a new Supabase project:
 4. Authentication → URL Configuration: set the Site URL to where the game is hosted.
 
 Sign-in doesn't work inside sandboxed viewers that block outside connections (such as a claude.ai artifact); there the game points players to the website.
+
+## Copyright
+
+© 2026 abozer. All rights reserved. This project is not open source: see [LICENSE](LICENSE).
+No part of it may be copied, modified or redistributed without written permission.

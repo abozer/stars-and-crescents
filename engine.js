@@ -1,5 +1,6 @@
 /* Stars & Crescents: the puzzle engine (grid geometry, solver, generator, puzzle codes).
-   Plain script with no page access: the game page and the puzzle-making worker both load it. */
+   Plain script with no page access: the game page and the puzzle-making worker both load it.
+   © 2026 abozer. All rights reserved. No permission is given to copy, modify or redistribute this code. */
 "use strict";
 let N, NN, HALF, EDGES, LINES, PATTERNS, FULL;   // set by useSize()
 const SUN = 0, MOON = 1, EMPTY = -1;

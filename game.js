@@ -1,5 +1,6 @@
 /* Stars & Crescents: the game page (board, play, hints, saves, sharing, daily puzzles, accounts).
-   Needs engine.js loaded first. */
+   Needs engine.js loaded first.
+   © 2026 abozer. All rights reserved. No permission is given to copy, modify or redistribute this code. */
 (() => {
 "use strict";
 const $ = s => document.querySelector(s);
