@@ -188,7 +188,11 @@ input:focus,select:focus{outline:2px solid var(--hi2);outline-offset:1px}
 .cover[hidden]{display:none}
 .cover svg{width:44px;height:44px;margin-bottom:6px}
 .cover b{font-size:20px}
-.cover span{font-size:14px;color:var(--muted);font-weight:600}
+.cover span{font-size:14px;color:var(--muted);font-weight:600;text-align:center;padding:0 16px}
+.cover .go{margin-top:14px;padding:12px 34px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px}
+.cover .go svg{width:16px;height:16px;margin:0}
+.cover:hover .go{filter:brightness(1.12)}
+.cover .go[hidden],.cover #coverIcon[hidden]{display:none}
 .tool:disabled{opacity:.45;cursor:default}
 .tool:disabled:hover{background:var(--btn)}
 .streak{display:flex;align-items:center;gap:18px;background:var(--given);border-radius:16px;padding:12px 16px;margin:2px 0 6px}
@@ -272,7 +276,7 @@ dialog.splash::backdrop{background:var(--bg);backdrop-filter:none}
     <div id="board"></div>
     <div id="marks"></div>
     <div id="coords" aria-hidden="true"></div>
-    <button class="cover" id="pauseCover" hidden><span id="coverIcon"></span><b>Paused</b><span>Tap to resume</span></button>
+    <button class="cover" id="pauseCover" hidden><span id="coverIcon"></span><b id="coverTitle">Paused</b><span id="coverSub">Tap to resume</span><span class="go" id="coverGo" hidden></span></button>
   </div>
   <div class="explain" id="explain" hidden aria-live="polite"></div>
   <div class="tools">
@@ -304,7 +308,7 @@ dialog.splash::backdrop{background:var(--bg);backdrop-filter:none}
     <li><span class="ic"><b>=</b></span><span>Cells joined by <b>=</b> hold the same symbol.</span></li>
     <li><span class="ic"><b>×</b></span><span>Cells joined by <b>×</b> hold opposite symbols.</span></li>
   </ul>
-  <p style="color:var(--muted);font-size:14px;margin:0">Tap a cell to cycle empty → star → crescent. Right-click cycles backwards. Every puzzle has exactly one solution and can be solved by logic alone. Mistakes that break a rule are outlined in orange (you can turn this off in Settings and check when you like). Stuck? Hint offers a short hint (it places a piece) or a long hint (it explains the next step, naming cells like C4: row C from the top, column 4 from the left). Keys: Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, P pause.</p>
+  <p style="color:var(--muted);font-size:14px;margin:0">Press Start (the clock waits for it), then tap a cell to cycle empty → star → crescent. Right-click cycles backwards. Every puzzle has exactly one solution and can be solved by logic alone. Mistakes that break a rule are outlined in orange (you can turn this off in Settings and check when you like). Stuck? Hint offers a short hint (it places a piece) or a long hint (it explains the next step, naming cells like C4: row C from the top, column 4 from the left). Keys: Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, P pause.</p>
   <div class="dlg-actions"><button class="btn primary" onclick="helpDlg.close()">Let's play</button></div>
 </dialog>
 
@@ -369,6 +373,7 @@ dialog.splash::backdrop{background:var(--bg);backdrop-filter:none}
   <div class="or">or</div>
   <button class="btn guest" id="guestBtn">Continue as guest</button>
   <p class="warn-box"><b>Guest saves stay on this device.</b> Your puzzles, times and streak are kept only in this browser. Clearing browser data, or playing on another device, starts you from scratch. You can sign in any time from the person icon at the top.</p>
+  <p class="note" style="text-align:center"><a href="privacy.html">Privacy policy</a></p>
 </dialog>
 
 <dialog id="setDlg">
@@ -387,7 +392,7 @@ dialog.splash::backdrop{background:var(--bg);backdrop-filter:none}
       <p class="note" id="outForce" hidden><button type="button" class="link" id="forceOut">Sign out anyway</button> (unsaved progress on this device will be lost)</p>
     </div>
     <p class="note" id="acctEmbed" hidden>Sign-in works on the website version of the game: <a href="https://abozer.github.io/stars-and-crescents/">abozer.github.io/stars-and-crescents</a>.</p>
-    <p class="note" id="acctPrivacy">Your account stores your email and your puzzle history, nothing else.</p>
+    <p class="note" id="acctPrivacy">Your account stores your email and your puzzle history, nothing else. <a href="privacy.html">Privacy policy</a></p>
   </section>
   <div class="setrow"><b>Theme</b><div class="seg" id="themeSeg"><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div>
   <label class="setrow"><span><b>Show mistakes as you play</b><small>Outline pieces that break a rule. When this is off, use Hint › Check my work.</small></span><input type="checkbox" class="switch" id="autoErr"></label>
@@ -790,7 +795,8 @@ function openPuzzle(size, level, num, code) {
   }
   S = { id, size, level, num, giv: p.giv, edg: p.edg, sol: p.sol,
         grid: rec.grid ? strToGrid(rec.grid) : p.giv.slice(), elapsed: rec.elapsed, won: rec.won, hints: rec.hints };
-  undoStack = []; redoStack = []; setPaused(false);
+  undoStack = []; redoStack = [];
+  setPaused(!S.won, S.grid.some((v, i) => v !== S.giv[i]) || S.elapsed > 0 ? "resume" : "start");   // the clock waits for Start
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   buildBoard(); render({ now: true });
   if (S.won) wrap.classList.add("won");
@@ -1004,7 +1010,7 @@ function win() {
   setTimeout(() => winDlg.showModal(), 750);
 }
 function undo() {
-  if (S.won) return;
+  if (S.won || paused) return;
   if (explained) clearExplain();
   const h = undoStack.pop();
   if (!h) return toast("Nothing to undo");
@@ -1030,10 +1036,20 @@ function checkWork() {
 }
 const pauseSVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/></svg>`;
 const playSVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.2-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>`;
-function setPaused(p) {
+// mode: "pause" (the pause button), "start" (a new puzzle opens) or "resume" (one in progress opens).
+function setPaused(p, mode = "pause") {
   if (!S || S.won) p = false;
   paused = p;
   $("#pauseCover").hidden = !p;
+  if (p) {
+    const name = labelOf(S.size, S.level, S.num), btn = mode === "start" ? "Start" : "Resume";
+    $("#coverTitle").textContent = mode === "start" ? name : mode === "resume" ? "Welcome back" : "Paused";
+    $("#coverSub").textContent = mode === "start" ? LEVELS[S.level].blurb : mode === "resume" ? `${name} · ${fmt(S.elapsed)} so far` : "Tap to resume";
+    $("#coverIcon").hidden = mode !== "pause";
+    $("#coverGo").hidden = mode === "pause";
+    $("#coverGo").innerHTML = `${playSVG}${btn}`;
+    $("#pauseCover").setAttribute("aria-label", mode === "pause" ? "Paused. Resume" : `${btn} ${name}`);
+  }
   $("#pauseBtn").innerHTML = p ? playSVG : pauseSVG;
   $("#pauseBtn").setAttribute("aria-label", p ? "Resume" : "Pause");
   $("#pauseBtn").title = p ? "Resume (P)" : "Pause (P)";
@@ -1041,8 +1057,10 @@ function setPaused(p) {
 }
 function restart() {
   if (explained) clearExplain();
-  if (S.won) { S.won = false; S.elapsed = 0; S.hints = 0; wrap.classList.remove("won"); toast("Replaying — your best time is kept"); }
+  const replay = S.won;
+  if (replay) { S.won = false; S.elapsed = 0; S.hints = 0; wrap.classList.remove("won"); toast("Replaying — your best time is kept"); }
   undoStack = []; redoStack = []; S.grid = S.giv.slice(); render(); save();
+  if (replay) setPaused(true, "start");
 }
 function shortHint() {
   if (S.won) return;
@@ -1769,7 +1787,7 @@ $("#pauseCover").onclick = () => setPaused(false);
 $("#coverIcon").innerHTML = playSVG;
 $("#dailyBtn").onclick = openDaily;
 $("#clearBtn").onclick = restart;
-$("#hintBtn").onclick = () => { if (!S.won) toggleHintMenu(); };
+$("#hintBtn").onclick = () => { if (!S.won && !paused) toggleHintMenu(); };
 $("#shareBtn").onclick = () => openShare(records[S.id]);
 $("#newBtn").onclick = () => {
   $("#newNextSub").textContent = labelOf(S.size, S.level, nextNumber(S.size, S.level));
