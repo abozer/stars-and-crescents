@@ -63,7 +63,7 @@ main{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:c
   background:color-mix(in srgb,var(--card) 75%,transparent);color:var(--muted);font-weight:700;font-size:15px}
 .win-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
 .status{display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}
-.blurb{font-size:13px;color:var(--muted);font-weight:600;margin:2px 0 12px;min-height:1em}
+.status{margin-bottom:12px}
 .status .sub{font-size:13px;color:var(--muted);font-weight:600}
 
 .board-wrap{--n:6;--pad:12px;--rad:11px;--mk:20px;--mki:10px;position:relative;width:min(92vw,440px);aspect-ratio:1;background:var(--card);border-radius:22px;box-shadow:var(--shadow);user-select:none;-webkit-user-select:none}
@@ -250,6 +250,17 @@ dialog.splash::backdrop{background:var(--bg);backdrop-filter:none}
 .acct .or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12.5px;font-weight:700;margin:12px 0 10px}
 .acct .or::before,.acct .or::after{content:"";flex:1;height:1px;background:var(--line)}
 /* Less motion when the device asks for it: no popping, rippling, pulsing or sliding. */
+/* Play view: once a puzzle is started, the page is just the board, the clock and the tools,
+   with a Back button to the puzzle menu. The board grows to fill the screen (phones, tablets). */
+#backBtn{display:none}
+body.playing header,body.playing .toprow,body.playing #diff,body.playing .stats{display:none}
+body.playing{--play:min(calc(100vw - 24px),calc(100vh - 190px),720px)}
+@supports (height:100dvh){body.playing{--play:min(calc(100vw - 24px),calc(100dvh - 190px),720px)}}
+body.playing main{max-width:none;min-height:100vh;min-height:100dvh;justify-content:center;padding:10px 12px 16px}
+body.playing .status{position:relative;width:var(--play);justify-content:center;min-height:44px}
+body.playing #backBtn{display:grid;position:absolute;left:0;margin:0}
+body.playing .board-wrap,body.playing .board-wrap[data-size]{width:var(--play)}
+body.playing .explain{width:var(--play)}
 @media (prefers-reduced-motion: reduce){
   body,.cell,.mark,.toast,.switch,.switch::after{transition:none}
   .cell.pop svg,.board-wrap.won .cell,.cell.hl-target{animation:none}
@@ -278,8 +289,7 @@ dialog.splash::backdrop{background:var(--bg);backdrop-filter:none}
   </div>
   <div class="seg" id="diff" aria-label="Difficulty">
   </div>
-  <div class="status"><button class="icon-btn sm" id="pauseBtn" title="Pause (P)" aria-label="Pause"></button><span id="timer">0:00</span><span class="sub" id="pnum"></span></div>
-  <div class="blurb" id="blurb"></div>
+  <div class="status"><button class="icon-btn sm" id="backBtn" title="Back (Esc)" aria-label="Back to the puzzle menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button class="icon-btn sm" id="pauseBtn" title="Pause (P)" aria-label="Pause"></button><span id="timer">0:00</span><span class="sub" id="pnum"></span></div>
   <div class="board-wrap" id="wrap">
     <div id="board"></div>
     <div id="marks"></div>
